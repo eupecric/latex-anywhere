@@ -3,7 +3,7 @@
   "name": "LaTeX Anywhere — Editor & Preview",
   "short_name": "LaTeX Anywhere",
   "description": "Editor e prévia local de LaTeX e Markdown com MathJax SVG e KaTeX.",
-  "version": "1.11.2",
+  "version": "1.11.3",
   "icons": {
     "16": "icons/16.png",
     "48": "icons/48.png",

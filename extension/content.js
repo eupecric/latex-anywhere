@@ -1,5 +1,5 @@
 /*
- * LaTeX Anywhere v1.11.2 — non-interactive mirrored caret in the floating preview.
+ * LaTeX Anywhere v1.11.3 — configurable keyboard controls for toolbar and scoped visibility.
  * Runs locally in Chrome's ISOLATED world; sends no data to any service.
  * By default, original field is only modified after Apply; live apply is opt-in.
  */
@@ -87,6 +87,24 @@
   const FIXED_KEY_ACTIONS = Object.freeze({
     'Ctrl+B':'format:bold', 'Ctrl+I':'format:italic', 'Ctrl+U':'format:underline'
   });
+  const KEYBOARD_TOOLBAR_ACTIONS = Object.freeze([
+    ['toolbar:editor','Editor — abrir/fechar'],
+    ['toolbar:preview','Prévia — mostrar/ocultar'],
+    ['toolbar:hide-menu','Ocultar — abrir/fechar opções'],
+    ['toolbar:minimize-menu','Minimizar — abrir/fechar opções'],
+    ['toolbar:maximize','Maximizar — restaurar barra'],
+    ['toolbar:hide:tab','Ocultar/reativar nesta aba'],
+    ['toolbar:hide:domain','Ocultar/reativar neste domínio'],
+    ['toolbar:hide:global','Ocultar/reativar em todos os sites'],
+    ['toolbar:minimize:tab','Minimizar/restaurar nesta aba'],
+    ['toolbar:minimize:domain','Minimizar/restaurar neste domínio'],
+    ['toolbar:minimize:global','Minimizar/restaurar em todos os sites'],
+    ['toolbar:corner:top-left','Barra minimizada — canto superior esquerdo'],
+    ['toolbar:corner:top-right','Barra minimizada — canto superior direito'],
+    ['toolbar:corner:bottom-left','Barra minimizada — canto inferior esquerdo'],
+    ['toolbar:corner:bottom-right','Barra minimizada — canto inferior direito']
+  ]);
+  const MAX_KEY_BINDINGS=100;
   const KEYBOARD_FORMAT_ACTIONS = Object.freeze([
     ['format:bold','Negrito'], ['format:italic','Itálico'],
     ['format:underline','Sublinhado'], ['format:strike','Riscado'],
@@ -193,7 +211,7 @@
       if (Array.isArray(val.keyboardBindings)) {
         const seen = new Set();
         keyboardBindings = [];
-        for (const item of val.keyboardBindings.slice(0,25)) {
+        for (const item of val.keyboardBindings.slice(0,MAX_KEY_BINDINGS)) {
           const key = typeof item?.key === 'string' ? item.key : '';
           const action = typeof item?.action === 'string' ? item.action : '';
           if (!isCustomKeyAllowed(key) || !isValidKeyboardAction(action) || seen.has(key)) continue;
@@ -202,6 +220,7 @@
         }
         storedLayout.keyboardBindings = keyboardBindings.map(item=>({...item}));
         renderShortcutButtons();
+        updateToolbarKeyHints();
       }
 
       if (val.fullTextSize && Number.isFinite(val.fullTextSize.width) && Number.isFinite(val.fullTextSize.height)) {
@@ -1037,17 +1056,33 @@
   }
   element('div','la-visibility-hint','Para reativar, use o ícone do Chrome ou Alt+Shift+L.',visibilityMenu);
   element('div','la-visibility-hint','Para restaurar, use Maximizar ou o ícone do Chrome.',minimizeMenu);
+  let scopeMenuReturnFocus=null;
   function closeScopeMenus() {
+    scopeMenuReturnFocus=null;
     visibilityMenu.classList.add('la-hidden');
     minimizeMenu.classList.add('la-hidden');
     hideAllTrigger.setAttribute('aria-expanded','false');
     minimizeTrigger.setAttribute('aria-expanded','false');
+    maximizeTrigger.setAttribute('aria-expanded','false');
   }
   function closeVisibilityMenu() { closeScopeMenus(); }
+  function restoreScopeMenuFocus(target) {
+    if(target?.isConnected && !target.closest?.('.la-visibility-menu'))target.focus?.({preventScroll:true});
+    else if(modalOpen)modalInput.focus({preventScroll:true});
+    else if(currentTarget?.isConnected)currentTarget.focus({preventScroll:true});
+  }
+  function dismissScopeMenu() {
+    const target=scopeMenuReturnFocus;
+    const wasOpen=!visibilityMenu.classList.contains('la-hidden')||!minimizeMenu.classList.contains('la-hidden');
+    closeScopeMenus();
+    if(wasOpen)restoreScopeMenuFocus(target);
+  }
   function openScopeMenu(menu,trigger,firstOption) {
     const opening=menu.classList.contains('la-hidden');
+    const previous=scopeMenuReturnFocus||shadow.activeElement||document.activeElement;
     closeScopeMenus();
-    if (!opening) return;
+    if (!opening) {restoreScopeMenuFocus(previous);return;}
+    scopeMenuReturnFocus=previous;
     menu.classList.remove('la-hidden');
     trigger.setAttribute('aria-expanded','true');
     const r=trigger.getBoundingClientRect();
@@ -1057,11 +1092,20 @@
     menu.style.top=`${Math.max(8,Math.min(top,innerHeight-m.height-8))}px`;
     firstOption.focus({preventScroll:true});
   }
+  function scopeMenuTrigger(normal) {
+    if(modalOpen)return closeTop;
+    if(toolbar.classList.contains('la-hidden')) {
+      showFullToolbarWithoutTarget=!toolbarMinimized;
+      toolbar.classList.remove('la-hidden');
+      placeUI();
+    }
+    return toolbarMinimized?maximizeTrigger:normal;
+  }
   function openVisibilityMenu() {
-    openScopeMenu(visibilityMenu,hideAllTrigger,hideTabOption);
+    if(extensionEnabled)openScopeMenu(visibilityMenu,scopeMenuTrigger(hideAllTrigger),hideTabOption);
   }
   function openMinimizeMenu() {
-    openScopeMenu(minimizeMenu,minimizeTrigger,minimizeTabOption);
+    if(extensionEnabled)openScopeMenu(minimizeMenu,scopeMenuTrigger(minimizeTrigger),minimizeTabOption);
   }
 
   // In compact mode the main bar transforms into a maximize button and a 2×2
@@ -1071,6 +1115,7 @@
   setToolbarButton(maximizeTrigger, 'Maximizar', 'maximize');
   maximizeTrigger.type = 'button';
   maximizeTrigger.title = 'Restaurar a barra completa';
+  maximizeTrigger.setAttribute('aria-expanded','false');
   const cornerGrid = element('div', 'la-corner-grid', undefined, miniControls);
   cornerGrid.setAttribute('role','group');
   cornerGrid.setAttribute('aria-label','Posição da barra minimizada');
@@ -1301,7 +1346,7 @@
   const keyboardNew=element('button','la-kbsecondary','+ Novo atalho',keyboardBody);
   keyboardNew.type='button';
   element('div','la-kbhelp',
-    'Clique em “Gravar” e pressione uma combinação com Ctrl ou Alt. Use dentro do editor, da prévia ou da edição separada. Atalhos do navegador e da extensão são reservados.',keyboardBody);
+    'Clique em “Gravar” e pressione uma combinação com Ctrl ou Alt. Ações da barra funcionam também na página; inserção e formatação apenas nos editores da extensão. Atalhos do navegador e da extensão são reservados.',keyboardBody);
   const keyboardFooter=element('div','la-kbfooter',undefined,keyboardWindow);
   const keyboardStatus=element('span','la-kbstatus','As alterações serão aplicadas ao salvar.',keyboardFooter);
   const keyboardActions=element('div','la-kbactions',undefined,keyboardFooter);
@@ -2376,16 +2421,20 @@
     if(!findSnippetAction(snippetAction(id),list)||!isCustomKeyAllowed(key)) return {status:'invalid'};
     const existing=valid.find(item=>item.key===key);
     if(existing) return {status:existing.action===snippetAction(id)?'already':'conflict'};
-    if(valid.length>=25) return {status:'limit'};
+    if(valid.length>=MAX_KEY_BINDINGS) return {status:'limit'};
     return {status:'ok',bindings:[...valid,{key,action:snippetAction(id)}]};
   }
+  function isToolbarKeyboardAction(action) {
+    return KEYBOARD_TOOLBAR_ACTIONS.some(item=>item[0]===action);
+  }
   function isValidKeyboardAction(action) {
-    return typeof action==='string'&&(KEYBOARD_FORMAT_ACTIONS.some(item=>item[0]===action)
+    return typeof action==='string'&&(isToolbarKeyboardAction(action)||KEYBOARD_FORMAT_ACTIONS.some(item=>item[0]===action)
       || Boolean(findSnippetAction(action)) || catalogActions.has(action));
   }
   function keyboardActionOptions() {
     return [
       ...shortcuts.map(item=>[snippetAction(item.id),`Inserir: ${item.label}`]),
+      ...KEYBOARD_TOOLBAR_ACTIONS,
       ...KEYBOARD_FORMAT_ACTIONS,
       ...Array.from(catalogActions,([id,record])=>[id,`Símbolo: ${record.item.label} (${record.item.command.slice(0,40)})`])
     ];
@@ -2435,7 +2484,7 @@
       action.setAttribute('aria-label',`Ação do atalho ${i+1}`);
       const groups=new Map();
       for (const [value,label] of keyboardActionOptions()) {
-        const name=value.startsWith('snippet:')?'Atalhos LaTeX':value.startsWith('format:')?'Formatação':'Símbolos';
+        const name=value.startsWith('toolbar:')?'Barra principal e visibilidade':value.startsWith('snippet:')?'Atalhos LaTeX':value.startsWith('format:')?'Formatação':'Símbolos';
         if(!groups.has(name)) {
           const group=element('optgroup','',undefined,action);group.label=name;groups.set(name,group);
         }
@@ -2465,14 +2514,14 @@
     }
     let symbolBindingIndex=-1;
     let isNewSymbolBinding=false;
-    const selectingSymbol=typeof preselectAction==='string' && (catalogActions.has(preselectAction)||Boolean(findSnippetAction(preselectAction)));
+    const selectingSymbol=typeof preselectAction==='string' && isValidKeyboardAction(preselectAction);
     if (selectingSymbol) {
       symbolBindingIndex=pendingKeyBindings.findIndex(item=>item.action===preselectAction);
       if (symbolBindingIndex<0) {
-        if (pendingKeyBindings.length>=25) {
+        if (pendingKeyBindings.length>=MAX_KEY_BINDINGS) {
           keyboardWindow.classList.remove('la-hidden');
           drawKeyboardRows();
-          keyboardMessage('Limite de 25 atalhos. Remova um atalho antes de adicionar outro.',true);
+          keyboardMessage('Limite de '+MAX_KEY_BINDINGS+' combinações. Remova um atalho antes de adicionar outro.',true);
           return;
         }
         pendingKeyBindings.push({key:'',action:preselectAction});
@@ -2507,7 +2556,7 @@
   keyboardCancel.addEventListener('click',closeKeyboardWindow);
   keyboardReset.addEventListener('click',()=>{ pendingKeyBindings=[];drawKeyboardRows();keyboardMessage('Atalhos personalizados limpos no rascunho.'); });
   keyboardNew.addEventListener('click',()=>{
-    if (pendingKeyBindings.length >= 25) return keyboardMessage('Máximo de 25 atalhos.',true);
+    if (pendingKeyBindings.length >= MAX_KEY_BINDINGS) return keyboardMessage('Máximo de '+MAX_KEY_BINDINGS+' combinações.',true);
     pendingKeyBindings.push({key:'',action:shortcuts.length?snippetAction(shortcuts[0].id):'format:bold'});
     drawKeyboardRows();
     keyboardMessage('Clique em “Gravar teclas…” no novo atalho.');
@@ -2521,7 +2570,7 @@
     }
     keyboardBindings=pendingKeyBindings.map(x=>({...x}));
     storedLayout.keyboardBindings=keyboardBindings.map(x=>({...x}));
-    saveLayout(); renderShortcutButtons(); closeKeyboardWindow();
+    saveLayout(); renderShortcutButtons(); updateToolbarKeyHints(); closeKeyboardWindow();
   });
   keyboardWindow.addEventListener('keydown',event=>{
     if(event.key==='Escape' && !event.target.closest('[data-recording="1"]')) {
@@ -2660,7 +2709,7 @@
     const result=addSnippetBinding(editingKeyBindings,editingShortcuts,selected.id,key);
     if(result.status==='invalid')return shortcutEditorMessage('Combinação reservada ou inválida. Escolha outra.',true);
     if(result.status==='conflict')return shortcutEditorMessage('Esta combinação já está em uso.',true);
-    if(result.status==='limit')return shortcutEditorMessage('Máximo de 25 combinações. Remova uma antes de adicionar outra.',true);
+    if(result.status==='limit')return shortcutEditorMessage('Máximo de '+MAX_KEY_BINDINGS+' combinações. Remova uma antes de adicionar outra.',true);
     if(result.status==='ok')editingKeyBindings=result.bindings;
     refreshShortcutKeyControls();refreshShortcutList();
     shortcutEditorMessage(key+' atribuído no rascunho. Salve para confirmar.');
@@ -2701,6 +2750,7 @@
     storedLayout.shortcuts=cloneShortcuts(shortcuts);
     saveLayout();
     renderShortcutButtons();
+    updateToolbarKeyHints();
     closeShortcutEditor();
   });
   scCancel.addEventListener('click',closeShortcutEditor);
@@ -3576,7 +3626,7 @@
     scheduleMirrorCaret();
     const visible = !peek.classList.contains('la-hidden');
     previewTrigger.setAttribute('aria-pressed', String(visible));
-    previewTrigger.title = visible ? 'Ocultar pré-visualização' : 'Abrir pré-visualização';
+    updateToolbarKeyHints();
   }
   function refreshFloating() {
     scheduleMirrorCaret();
@@ -3743,6 +3793,99 @@
     } catch { void loadEnabled(); }
   }
   let lastShortcutToggleAt = 0;
+  // The toolbar controls are intentionally page-level shortcuts, unlike
+  // snippet and formatting actions. The independent scope toggles must
+  // continue to work even when the entire extension is hidden.
+  function toolbarKeyboardControls() {
+    return [
+      [editorTrigger,'toolbar:editor','Abrir/fechar editor LaTeX (Alt+Shift+M)'],
+      [previewTrigger,'toolbar:preview',peek.classList.contains('la-hidden')?'Abrir pré-visualização':'Ocultar pré-visualização'],
+      [hideAllTrigger,'toolbar:hide-menu','Escolher o alcance da ocultação'],
+      [minimizeTrigger,'toolbar:minimize-menu','Escolher o alcance da minimização'],
+      [maximizeTrigger,'toolbar:maximize','Restaurar a barra completa'],
+      [hideTabOption,'toolbar:hide:tab','Ocultar/reativar nesta aba'],
+      [hideDomainOption,'toolbar:hide:domain','Ocultar/reativar neste domínio'],
+      [hideGlobalOption,'toolbar:hide:global','Ocultar/reativar em todos os sites'],
+      [minimizeTabOption,'toolbar:minimize:tab','Minimizar/restaurar nesta aba'],
+      [minimizeDomainOption,'toolbar:minimize:domain','Minimizar/restaurar neste domínio'],
+      [minimizeGlobalOption,'toolbar:minimize:global','Minimizar/restaurar em todos os sites'],
+      ...Array.from(cornerButtons,([corner,button])=>[button,'toolbar:corner:'+corner,'Mover barra para '+cornerLabels[corner]])
+    ];
+  }
+  function updateToolbarKeyHints() {
+    for(const [button,action,label] of toolbarKeyboardControls()) {
+      const keys=keyboardBindings.filter(item=>item.action===action).map(item=>item.key);
+      button.title=label+(keys.length?' · '+keys.join(', '):'')+' · Botão direito para definir tecla';
+      if(keys.length)button.setAttribute('aria-keyshortcuts',keys.join(' ').replaceAll('Ctrl','Control'));
+      else button.removeAttribute('aria-keyshortcuts');
+    }
+  }
+  function wireToolbarKeyboardControls() {
+    for(const [button,action] of toolbarKeyboardControls()) {
+      button.addEventListener('contextmenu',event=>{
+        event.preventDefault();event.stopPropagation();
+        dismissScopeMenu();
+        openKeyboardWindow(action);
+      });
+    }
+    updateToolbarKeyHints();
+  }
+  function confirmKeyboardModalClose() {
+    return !modalChanged||modalInput.value===modalInitialValue||
+      window.confirm('O editor contém alterações não aplicadas. Fechar sem aplicar?');
+  }
+  function toggleEditorFromKeyboard() {
+    if(!extensionEnabled)return false;
+    if(modalOpen) {
+      if(confirmKeyboardModalClose())closeModal();
+      return true;
+    }
+    if(!currentTarget||!isEligible(currentTarget))return false;
+    openModal();return true;
+  }
+  function executeToolbarKeyboardAction(action) {
+    if(!isToolbarKeyboardAction(action)||!visibilityReady)return false;
+    const scoped=/^toolbar:(hide|minimize):(tab|domain|global)$/.exec(action);
+    if(scoped) {
+      const [,kind,scope]=scoped;
+      dismissScopeMenu();
+      const state=visibilityState();
+      const key=scope+(kind==='hide'?'Hidden':'Minimized');
+      if(kind==='hide')void setVisibility(scope,!state[key]);
+      else void setMinimizeScope(scope,!state[key]);
+      return true;
+    }
+    if(action==='toolbar:maximize') {
+      dismissScopeMenu();void restoreMinimization();return true;
+    }
+    if(!extensionEnabled)return false;
+    if(action==='toolbar:hide-menu'){openVisibilityMenu();return true;}
+    if(action==='toolbar:minimize-menu'){openMinimizeMenu();return true;}
+    dismissScopeMenu();
+    if(action==='toolbar:editor')return toggleEditorFromKeyboard();
+    if(action==='toolbar:preview') {
+      if(!currentTarget||!isEligible(currentTarget))return false;
+      if(modalOpen) {
+        if(!confirmKeyboardModalClose())return true;
+        closeModal();setPreviewVisibility('open');refreshFloating();
+      } else togglePreview();
+      return true;
+    }
+    if(action.startsWith('toolbar:corner:')&&toolbarMinimized) {
+      const button=cornerButtons.get(action.slice('toolbar:corner:'.length));
+      if(button){button.click();return true;}
+    }
+    return false;
+  }
+  function handleToolbarKeyboardEvent(event) {
+    if(event.defaultPrevented||event.repeat||event.isComposing||
+       extensionEnabled&&(keyboardWindowOpen||shortcutWindowOpen))return false;
+    const key=eventKeyCombo(event);
+    if(!key)return false;
+    const action=keyboardBindings.find(item=>item.key===key)?.action;
+    if(!isToolbarKeyboardAction(action)||!executeToolbarKeyboardAction(action))return false;
+    event.preventDefault();event.stopImmediatePropagation();return true;
+  }
   function toggleWithShortcut() {
     const now=Date.now();
     if (now-lastShortcutToggleAt<650) return visibilityState();
@@ -3754,6 +3897,7 @@
     return visibilityState();
   }
   document.addEventListener('keydown', event => {
+    if(handleToolbarKeyboardEvent(event))return;
     if ((keyboardWindowOpen||shortcutWindowOpen)&&event.composedPath().includes(host)) return;
     if ((event.code === 'KeyL' || String(event.key).toLowerCase() === 'l') &&
         event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.repeat) {
@@ -4347,7 +4491,7 @@
     const key=eventKeyCombo(event);
     if (!key) return;
     const action=FIXED_KEY_ACTIONS[key] || keyboardBindings.find(x=>x.key===key)?.action;
-    if (!action) return;
+    if (!action || isToolbarKeyboardAction(action)) return;
     const snapshot=keyboardEditingSnapshot(event);
     if (!snapshot) return;
     if (action.startsWith('format:') && snapshot.start===snapshot.end) return;
@@ -4483,24 +4627,33 @@
     scheduleRefresh();
   }
 
+  wireToolbarKeyboardControls();
   editorTrigger.addEventListener('click', openModal);
   hideAllTrigger.addEventListener('click',openVisibilityMenu);
-  hideTabOption.addEventListener('click',()=>{closeScopeMenus();void setVisibility('tab',true);});
-  hideDomainOption.addEventListener('click',()=>{closeScopeMenus();void setVisibility('domain',true);});
-  hideGlobalOption.addEventListener('click',()=>{closeScopeMenus();void setVisibility('global',true);});
-  minimizeTabOption.addEventListener('click',()=>{closeScopeMenus();void setMinimizeScope('tab',true);});
-  minimizeDomainOption.addEventListener('click',()=>{closeScopeMenus();void setMinimizeScope('domain',true);});
-  minimizeGlobalOption.addEventListener('click',()=>{closeScopeMenus();void setMinimizeScope('global',true);});
+  hideTabOption.addEventListener('click',()=>{dismissScopeMenu();void setVisibility('tab',true);});
+  hideDomainOption.addEventListener('click',()=>{dismissScopeMenu();void setVisibility('domain',true);});
+  hideGlobalOption.addEventListener('click',()=>{dismissScopeMenu();void setVisibility('global',true);});
+  minimizeTabOption.addEventListener('click',()=>{dismissScopeMenu();void setMinimizeScope('tab',true);});
+  minimizeDomainOption.addEventListener('click',()=>{dismissScopeMenu();void setMinimizeScope('domain',true);});
+  minimizeGlobalOption.addEventListener('click',()=>{dismissScopeMenu();void setMinimizeScope('global',true);});
   document.addEventListener('pointerdown',e=>{
     const path=e.composedPath();
-    if (![visibilityMenu,minimizeMenu,hideAllTrigger,minimizeTrigger].some(node=>path.includes(node)))
+    if (![visibilityMenu,minimizeMenu,hideAllTrigger,minimizeTrigger,maximizeTrigger].some(node=>path.includes(node)))
       closeScopeMenus();
   },true);
   shadow.addEventListener('keydown',e=>{
-    if (e.key==='Escape' && (!visibilityMenu.classList.contains('la-hidden') ||
-        !minimizeMenu.classList.contains('la-hidden'))) {
-      const active=minimizeMenu.classList.contains('la-hidden')?hideAllTrigger:minimizeTrigger;
-      e.preventDefault();e.stopPropagation();closeScopeMenus();active.focus();
+    const menu=!visibilityMenu.classList.contains('la-hidden')?visibilityMenu:
+      !minimizeMenu.classList.contains('la-hidden')?minimizeMenu:null;
+    if(!menu)return;
+    if(e.key==='Escape') {
+      e.preventDefault();e.stopImmediatePropagation();dismissScopeMenu();return;
+    }
+    if(['ArrowDown','ArrowUp','Home','End','Tab'].includes(e.key)) {
+      const options=[...menu.querySelectorAll('button[role="menuitem"]')];
+      const index=options.indexOf(shadow.activeElement);
+      const next=e.key==='Home'?0:e.key==='End'?options.length-1:
+        (index+(e.key==='ArrowUp'||e.key==='Tab'&&e.shiftKey?-1:1)+options.length)%options.length;
+      e.preventDefault();e.stopImmediatePropagation();options[next]?.focus({preventScroll:true});
     }
   });
   previewTrigger.addEventListener('click', togglePreview);
@@ -4524,7 +4677,7 @@
   backdrop.addEventListener('mousedown', (e) => { if(e.target === backdrop) closeModal(); });
 
   shadow.addEventListener('keydown', (e) => {
-    if (!modalOpen || keyboardWindowOpen || shortcutWindowOpen) return;
+    if (!modalOpen || keyboardWindowOpen || shortcutWindowOpen || !visibilityMenu.classList.contains('la-hidden') || !minimizeMenu.classList.contains('la-hidden')) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeModal(); }
     if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); e.stopPropagation(); insertFromModal(); }
     if (e.key === 'Tab') {
@@ -4674,8 +4827,8 @@
   });
   document.addEventListener('keydown', (e) => {
     if ((keyboardWindowOpen||shortcutWindowOpen)&&e.composedPath().includes(host)) return;
-    if (extensionEnabled && !modalOpen && e.altKey && e.shiftKey && e.code === 'KeyM' && currentTarget && isEligible(currentTarget)) {
-      e.preventDefault(); openModal();
+    if (extensionEnabled && !e.repeat && !e.ctrlKey && !e.metaKey && e.altKey && e.shiftKey && e.code === 'KeyM' && !e.isComposing) {
+      if(toggleEditorFromKeyboard()){e.preventDefault();e.stopImmediatePropagation();}
     }
   }, true);
   // Input/textarea selectionchange support differs from contenteditable.

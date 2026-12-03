@@ -2,7 +2,7 @@
 
 Extensão para Google Chrome (Manifest V3) que adiciona um editor e uma pré-visualização LaTeX a campos de texto em sites compatíveis, incluindo `textarea` e `contenteditable`.
 
-**Versão atual: 1.11.2.** Primeira versão no repositório: 1.10.0.
+**Versão atual: 1.11.3.** Primeira versão no repositório: 1.10.0.
 
 ## Instalação em modo desenvolvedor
 
@@ -70,6 +70,18 @@ Documentação adicional: [visibilidade e minimização por escopo](docs/VISIBIL
 ## Cursor espelhado na prévia
 
 O indicador acompanha a posição lógica do cursor do campo original em campos de texto e editores contenteditable compatíveis (incluindo parágrafos de editores como ProseMirror). Não move o foco nem a seleção, e não é parte do texto copiável ou aplicável. Ele fica oculto ao editar a prévia, selecionar texto no campo, abrir o editor principal, usar o modo Inserir ou existir um rascunho divergente. Quando o cursor está dentro de LaTeX renderizado, a fórmula correspondente fica contornada e o indicador marca uma de suas bordas: não há correspondência unívoca entre os caracteres dos comandos LaTeX e os glifos. A sintaxe Markdown invisível também usa a fronteira visual mais próxima. Se um editor rico não puder ser mapeado com segurança ao texto original, o indicador fica oculto. A prévia acompanha o cursor quando a posição muda, mas permite rolagem manual.
+
+## Teclas da barra principal
+
+Em **⌨ Teclas**, selecione o grupo **Barra principal e visibilidade**. Também é possível clicar com o botão direito diretamente nos botões da barra, nas opções de ocultação/minimização e nos cantos da barra compacta para atribuir uma combinação.
+
+- **Editor** e **Prévia** alternam entre abrir e fechar. Se houver mudanças não aplicadas no editor principal, a tecla pede confirmação antes de fechá-lo.
+- **Ocultar** e **Minimizar** abrem ou fecham os menus de opções; não executam nenhum escopo automaticamente. Use as setas, Enter ou Escape para navegar, selecionar ou cancelar.
+- Cada um dos três escopos de ocultação e dos três escopos de minimização pode receber uma tecla própria. Pressioná-la novamente desativa somente aquele escopo. Se outros escopos estiverem ativos, eles continuam em vigor.
+- **Maximizar** restaura a barra em todos os escopos, sem modificar a ocultação. Os quatro cantos também podem receber teclas.
+- As ações da barra funcionam na página, inclusive no campo original; as teclas de inserção LaTeX e formatação continuam restritas aos editores da extensão. As combinações continuam salvas por site. Um atalho de escopo global altera todos os sites, mas a combinação configurada por site precisa ser usada naquele site; Alt+Shift+L e o popup continuam disponíveis para reativação. As teclas não funcionam em páginas restritas nas quais o Chrome não executa a extensão.
+
+Nenhuma combinação personalizada é atribuída automaticamente. Os atalhos fixos Alt+Shift+L e Alt+Shift+M continuam reservados; Alt+Shift+M agora abre e fecha o editor. O limite de combinações configuráveis passou de 25 para 100.
 
 ## Teclas dos atalhos LaTeX
 

@@ -26,6 +26,7 @@ jobs:
           node tests/integrated-rendering.test.js
           node tests/snippet-keybindings.test.js
           node tests/preview-caret.test.js
+          node tests/toolbar-keybindings.test.js
       - name: Test actual local renderers in Chrome
         run: |
           google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --allow-file-access-from-files --virtual-time-budget=15000 --dump-dom "file://$PWD/tests/rendering-browser.html" > /tmp/rendering.html
@@ -43,3 +44,9 @@ jobs:
           google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --allow-file-access-from-files --window-size=1400,1000 --virtual-time-budget=15000 --dump-dom "file://$PWD/tests/mirror-caret-browser.html" > /tmp/mirror-caret.html
           cat /tmp/mirror-caret.html
           grep -q 'data-status="pass"' /tmp/mirror-caret.html
+
+      - name: Test toolbar keyboard configuration and scoped actions in Chrome
+        run: |
+          google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --allow-file-access-from-files --window-size=1400,1000 --virtual-time-budget=15000 --dump-dom "file://$PWD/tests/toolbar-keys-browser.html" > /tmp/toolbar-keys.html
+          cat /tmp/toolbar-keys.html
+          grep -q 'data-status="pass"' /tmp/toolbar-keys.html

@@ -7,7 +7,7 @@ assert.ok(start>=0&&end>start);
 const snippets=[{id:'builtin-inline',label:'Inline',template:'\\({{selection}}{{cursor}}\\)'},{id:'builtin-block',label:'Multiline',template:'\\[\n{{selection}}{{cursor}}\n\\]'},{id:'builtin-align',label:'Align',template:'\\begin{align}{{cursor}}\\end{align}'},{id:'custom-123',label:'Custom',template:'\\(\\boxed{{{cursor}}}\\)'}];
 const fixed={'Ctrl+B':'format:bold','Ctrl+I':'format:italic','Ctrl+U':'format:underline'};
 const reserved=new Set(['Alt+Shift+L','Alt+Shift+M','Ctrl+W','Ctrl+Shift+E']);
-const api=new Function('shortcuts','FIXED_KEY_ACTIONS','RESERVED_KEY_COMBOS','KEYBOARD_FORMAT_ACTIONS','catalogActions',source.slice(start,end)+'\nreturn {eventKeyCombo,isCustomKeyAllowed,snippetAction,findSnippetAction,snippetKeys,pruneSnippetBindings,addSnippetBinding,isValidKeyboardAction,keyboardActionOptions};')(snippets,fixed,reserved,[['format:bold','Bold']],new Map([['catalog:1',{item:{label:'Pi',command:'\\pi'}}]]));
+const api=new Function('shortcuts','FIXED_KEY_ACTIONS','RESERVED_KEY_COMBOS','KEYBOARD_FORMAT_ACTIONS','catalogActions','KEYBOARD_TOOLBAR_ACTIONS','MAX_KEY_BINDINGS',source.slice(start,end)+'\nreturn {eventKeyCombo,isCustomKeyAllowed,snippetAction,findSnippetAction,snippetKeys,pruneSnippetBindings,addSnippetBinding,isValidKeyboardAction,keyboardActionOptions};')(snippets,fixed,reserved,[['format:bold','Bold']],new Map([['catalog:1',{item:{label:'Pi',command:'\\pi'}}]]),[],100);
 let bindings=[{key:'Ctrl+Shift+5',action:'catalog:1'}];
 for(const [id,key] of [['builtin-inline','Ctrl+Shift+1'],['builtin-block','Alt+Shift+2'],['builtin-align','Ctrl+Alt+3'],['custom-123','Ctrl+Shift+4']]){
  const r=api.addSnippetBinding(bindings,snippets,id,key);
@@ -39,6 +39,6 @@ assert.deepEqual(api.pruneSnippetBindings(alias.bindings,renamed),alias.bindings
 const removed=api.pruneSnippetBindings(alias.bindings,renamed.filter(x=>x.id!=='custom-123'));
 assert.equal(api.snippetKeys('custom-123',removed).length,0);
 assert.equal(removed[0].action,'catalog:1');
-const full=Array.from({length:25},(_,i)=>({key:'Ctrl+Shift+'+String.fromCharCode(65+i),action:'catalog:1'}));
+const full=Array.from({length:100},(_,i)=>({key:'test-'+i,action:'catalog:1'}));
 assert.equal(api.addSnippetBinding(full,snippets,'custom-123','Alt+9').status,'limit');
 console.log('PASS: builtin/custom snippet bindings, aliases, reserved and conflicting keys, rename/reorder/delete, cancel-safe drafts.');

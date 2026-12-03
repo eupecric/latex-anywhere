@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.3
+
+- Configure keyboard actions for all main toolbar buttons and compact toolbar corners, using the general key manager or right-click assignment.
+- Open scope menus from keyboard without selecting an option; navigate using arrows, Enter and Escape.
+- Independently toggle tab, domain and global hiding/minimization, including reactivation while hidden; maximize clears minimization only.
+- Toggle editor and preview from the original field or extension editors; confirm before discarding changed modal text.
+- Keep existing per-site key storage and reserved keys; increase configurable binding limit to 100.
+
 ## 1.11.2
 
 - Mirror the original editor caret in the floating preview with an independent blinking overlay.
