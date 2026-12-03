@@ -24,8 +24,15 @@ jobs:
           node tests/markdown-shortcuts.test.js
           node tests/math-shortcut-caret.test.js
           node tests/integrated-rendering.test.js
+          node tests/snippet-keybindings.test.js
       - name: Test actual local renderers in Chrome
         run: |
           google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --allow-file-access-from-files --virtual-time-budget=15000 --dump-dom "file://$PWD/tests/rendering-browser.html" > /tmp/rendering.html
           cat /tmp/rendering.html
           grep -q 'data-status="pass"' /tmp/rendering.html
+
+      - name: Test snippet keyboard configuration in Chrome
+        run: |
+          google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --allow-file-access-from-files --virtual-time-budget=15000 --dump-dom "file://$PWD/tests/snippet-keyboard-browser.html" > /tmp/snippet-keyboard.html
+          cat /tmp/snippet-keyboard.html
+          grep -q 'data-status="pass"' /tmp/snippet-keyboard.html

@@ -1,0 +1,44 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const source=fs.readFileSync(require('node:path').join(__dirname,'../extension/content.js'),'utf8');
+const start=source.indexOf('  function eventKeyCombo('),end=source.indexOf('  function keyboardMessage(',start);
+assert.ok(start>=0&&end>start);
+const snippets=[{id:'builtin-inline',label:'Inline',template:'\\({{selection}}{{cursor}}\\)'},{id:'builtin-block',label:'Multiline',template:'\\[\n{{selection}}{{cursor}}\n\\]'},{id:'builtin-align',label:'Align',template:'\\begin{align}{{cursor}}\\end{align}'},{id:'custom-123',label:'Custom',template:'\\(\\boxed{{{cursor}}}\\)'}];
+const fixed={'Ctrl+B':'format:bold','Ctrl+I':'format:italic','Ctrl+U':'format:underline'};
+const reserved=new Set(['Alt+Shift+L','Alt+Shift+M','Ctrl+W','Ctrl+Shift+E']);
+const api=new Function('shortcuts','FIXED_KEY_ACTIONS','RESERVED_KEY_COMBOS','KEYBOARD_FORMAT_ACTIONS','catalogActions',source.slice(start,end)+'\nreturn {eventKeyCombo,isCustomKeyAllowed,snippetAction,findSnippetAction,snippetKeys,pruneSnippetBindings,addSnippetBinding,isValidKeyboardAction,keyboardActionOptions};')(snippets,fixed,reserved,[['format:bold','Bold']],new Map([['catalog:1',{item:{label:'Pi',command:'\\pi'}}]]));
+let bindings=[{key:'Ctrl+Shift+5',action:'catalog:1'}];
+for(const [id,key] of [['builtin-inline','Ctrl+Shift+1'],['builtin-block','Alt+Shift+2'],['builtin-align','Ctrl+Alt+3'],['custom-123','Ctrl+Shift+4']]){
+ const r=api.addSnippetBinding(bindings,snippets,id,key);
+ assert.equal(r.status,'ok');
+ assert.equal(r.bindings.length,bindings.length+1);
+ bindings=r.bindings;
+ assert.deepEqual(api.snippetKeys(id,bindings),[key]);
+ assert.equal(api.findSnippetAction(api.snippetAction(id)).id,id);
+}
+assert.equal(api.addSnippetBinding(bindings,snippets,'builtin-inline','Ctrl+Shift+1').status,'already');
+assert.equal(api.addSnippetBinding(bindings,snippets,'builtin-block','Ctrl+Shift+1').status,'conflict');
+assert.equal(api.addSnippetBinding(bindings,snippets,'custom-123','Ctrl+Shift+5').status,'conflict');
+for(const key of ['Ctrl+B','Ctrl+I','Ctrl+U','Alt+Shift+L','Alt+Shift+M','Ctrl+W','A','Shift+A'])
+ assert.equal(api.addSnippetBinding(bindings,snippets,'custom-123',key).status,'invalid');
+assert.equal(api.addSnippetBinding(bindings,snippets,'missing','Ctrl+Shift+6').status,'invalid');
+assert.equal(api.isValidKeyboardAction('snippet:missing'),false);
+assert.equal(api.isValidKeyboardAction('format:bold'),true);
+assert.equal(api.isValidKeyboardAction('catalog:1'),true);
+assert.equal(api.isValidKeyboardAction('snippet:custom-123'),true);
+assert.equal(api.keyboardActionOptions()[0][0],'snippet:builtin-inline');
+assert.equal(api.eventKeyCombo({code:'Digit1',ctrlKey:true,shiftKey:true}),'Ctrl+Shift+1');
+assert.equal(api.eventKeyCombo({code:'KeyA',ctrlKey:true,altKey:true,getModifierState:()=>true}),'');
+const before=JSON.stringify(bindings);
+const alias=api.addSnippetBinding(bindings,snippets,'custom-123','Alt+Shift+9');
+assert.equal(alias.status,'ok');assert.equal(JSON.stringify(bindings),before);
+assert.deepEqual(api.snippetKeys('custom-123',alias.bindings),['Ctrl+Shift+4','Alt+Shift+9']);
+const renamed=snippets.map(x=>({...x,label:'Changed '+x.label})).reverse();
+assert.deepEqual(api.pruneSnippetBindings(alias.bindings,renamed),alias.bindings);
+const removed=api.pruneSnippetBindings(alias.bindings,renamed.filter(x=>x.id!=='custom-123'));
+assert.equal(api.snippetKeys('custom-123',removed).length,0);
+assert.equal(removed[0].action,'catalog:1');
+const full=Array.from({length:25},(_,i)=>({key:'Ctrl+Shift+'+String.fromCharCode(65+i),action:'catalog:1'}));
+assert.equal(api.addSnippetBinding(full,snippets,'custom-123','Alt+9').status,'limit');
+console.log('PASS: builtin/custom snippet bindings, aliases, reserved and conflicting keys, rename/reorder/delete, cancel-safe drafts.');

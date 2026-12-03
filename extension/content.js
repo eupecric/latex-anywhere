@@ -1,5 +1,5 @@
 /*
- * LaTeX Anywhere v1.11.0 — integrated Markdown and selectable local math rendering.
+ * LaTeX Anywhere v1.11.1 — assign keyboard combinations to built-in and custom snippets.
  * Runs locally in Chrome's ISOLATED world; sends no data to any service.
  * By default, original field is only modified after Apply; live apply is opt-in.
  */
@@ -74,6 +74,7 @@
   const cloneShortcuts = list => list.map(item => ({id:item.id, label:item.label, template:item.template}));
   let shortcuts = cloneShortcuts(DEFAULT_SHORTCUTS);
   let editingShortcuts = null; // local, cancelable draft
+  let editingKeyBindings = null; // saved atomically with the snippet draft
   let chosenShortcutId = null;
   let shortcutWindowOpen = false;
   // Fixed shortcuts never enter persistent settings, so users cannot rebind them.
@@ -194,6 +195,7 @@
           keyboardBindings.push({key, action});
         }
         storedLayout.keyboardBindings = keyboardBindings.map(item=>({...item}));
+        renderShortcutButtons();
       }
 
       if (val.fullTextSize && Number.isFinite(val.fullTextSize.width) && Number.isFinite(val.fullTextSize.height)) {
@@ -325,6 +327,11 @@
     .la-shortcut-actions { display:flex; align-items:center; gap:6px; margin-left:auto;
       flex-shrink:0; white-space:nowrap; }
     .la-shortcut code { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:125px; }
+    .la-shortcut kbd { font:600 10px/1.2 system-ui,sans-serif; opacity:.8; border:1px solid currentColor;
+      border-radius:4px; padding:2px 4px; white-space:nowrap; }
+    .la-sckeys { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+    .la-sckeyvalue { font:600 11px/1.4 system-ui,sans-serif; overflow-wrap:anywhere; }
+    .la-sckeys .la-recording { outline:2px solid #7591dc; }
     .la-shortcut-edit { border:1px solid #bdcbed; background:#eef3ff;
       color:#2745ac; padding:5px 9px; border-radius:7px; font:700 11px system-ui,sans-serif;
       white-space:nowrap; }
@@ -1230,6 +1237,16 @@
   const scCaretMarker = element('button','la-scsmall','+ Posição do cursor',scMarkerRow);
   const scSelectionMarker = element('button','la-scsmall','+ Texto selecionado',scMarkerRow);
   scCaretMarker.type='button'; scSelectionMarker.type='button';
+  element('label','la-sclabel','Teclas de atalho (opcional)',scForm);
+  const scKeyRow=element('div','la-sckeys',undefined,scForm);
+  const scKeyValue=element('span','la-sckeyvalue','Nenhuma',scKeyRow);
+  scKeyValue.setAttribute('aria-live','polite');
+  const scKeyRecord=element('button','la-scsmall','⌨ Gravar tecla…',scKeyRow);
+  const scKeyClear=element('button','la-scsmall','Limpar teclas',scKeyRow);
+  scKeyRecord.type=scKeyClear.type='button';
+  scKeyRecord.title='Adicionar uma combinação de teclas para este atalho';
+  scKeyClear.title='Remover todas as combinações deste atalho';
+  element('div','la-schelp','Use Ctrl ou Alt com uma letra, número ou F2–F12. Combinações reservadas e duplicadas são bloqueadas. Salve para confirmar.',scForm);
   const scHelp = element('div','la-schelp',undefined,scForm);
   scHelp.append('Use ');
   element('code','',CURSOR_MARKER,scHelp);
@@ -2197,8 +2214,17 @@
       const button = element('button','la-shortcut',undefined,shortcutItems);
       button.type='button';
       button.dataset.shortcutId=definition.id;
-      button.title=`Inserir atalho: ${definition.label}`;
+      const keys=snippetKeys(definition.id,keyboardBindings);
+      button.title=`Inserir atalho: ${definition.label}${keys.length?' · '+keys.join(', '):''} · Botão direito para definir tecla`;
       element('span','',definition.label,button);
+      if(keys.length) {
+        element('kbd','',keys[0]+(keys.length>1?' +'+(keys.length-1):''),button);
+        button.setAttribute('aria-keyshortcuts',keys.join(' ').replaceAll('Ctrl','Control'));
+      }
+      button.addEventListener('contextmenu',event=>{
+        event.preventDefault();event.stopPropagation();
+        openKeyboardWindow(snippetAction(definition.id));
+      });
       const compact=definition.template
         .replaceAll(CURSOR_MARKER,'').replaceAll(SELECTION_MARKER,'')
         .split('\n').find(piece=>piece.trim()) || '';
@@ -2225,7 +2251,7 @@
   renderShortcutButtons();
 
   function eventKeyCombo(event) {
-    if (event.metaKey || event.isComposing || event.key === 'Process') return '';
+    if (event.metaKey || event.isComposing || event.key === 'Process' || event.getModifierState?.('AltGraph')) return '';
     const key=event.code?.match(/^Key([A-Z])$/)?.[1]
       || event.code?.match(/^Digit([0-9])$/)?.[1]
       || (/^F(?:[2-9]|1[0-2])$/.test(event.code || '') ? event.code : '');
@@ -2241,15 +2267,34 @@
     if (parts.includes('Shift') && parts.indexOf('Shift')<Math.max(parts.indexOf('Ctrl'),parts.indexOf('Alt'))) return false;
     return !FIXED_KEY_ACTIONS[key] && !RESERVED_KEY_COMBOS.has(key);
   }
+  function snippetAction(id) { return 'snippet:'+id; }
+  function findSnippetAction(action,list=shortcuts) {
+    return typeof action==='string'&&action.startsWith('snippet:')
+      ? list.find(item=>snippetAction(item.id)===action)||null : null;
+  }
+  function snippetKeys(id,bindings) {
+    return bindings.filter(item=>item.action===snippetAction(id)).map(item=>item.key).filter(Boolean);
+  }
+  function pruneSnippetBindings(bindings,list) {
+    return bindings.filter(item=>!item.action.startsWith('snippet:')||findSnippetAction(item.action,list))
+      .map(item=>({...item}));
+  }
+  function addSnippetBinding(bindings,list,id,key) {
+    const valid=pruneSnippetBindings(bindings,list);
+    if(!findSnippetAction(snippetAction(id),list)||!isCustomKeyAllowed(key)) return {status:'invalid'};
+    const existing=valid.find(item=>item.key===key);
+    if(existing) return {status:existing.action===snippetAction(id)?'already':'conflict'};
+    if(valid.length>=25) return {status:'limit'};
+    return {status:'ok',bindings:[...valid,{key,action:snippetAction(id)}]};
+  }
   function isValidKeyboardAction(action) {
-    return KEYBOARD_FORMAT_ACTIONS.some(item=>item[0]===action)
-      || (action.startsWith('snippet:') && /^snippet:[A-Za-z0-9_-]{1,80}$/.test(action))
-      || catalogActions.has(action);
+    return typeof action==='string'&&(KEYBOARD_FORMAT_ACTIONS.some(item=>item[0]===action)
+      || Boolean(findSnippetAction(action)) || catalogActions.has(action));
   }
   function keyboardActionOptions() {
     return [
+      ...shortcuts.map(item=>[snippetAction(item.id),`Inserir: ${item.label}`]),
       ...KEYBOARD_FORMAT_ACTIONS,
-      ...shortcuts.map(item=>[`snippet:${item.id}`,`Inserir: ${item.label}`]),
       ...Array.from(catalogActions,([id,record])=>[id,`Símbolo: ${record.item.label} (${record.item.command.slice(0,40)})`])
     ];
   }
@@ -2296,8 +2341,13 @@
       },true);
       const action=element('select','la-kbaction',undefined,row);
       action.setAttribute('aria-label',`Ação do atalho ${i+1}`);
+      const groups=new Map();
       for (const [value,label] of keyboardActionOptions()) {
-        const option=element('option','',label,action); option.value=value;
+        const name=value.startsWith('snippet:')?'Atalhos LaTeX':value.startsWith('format:')?'Formatação':'Símbolos';
+        if(!groups.has(name)) {
+          const group=element('optgroup','',undefined,action);group.label=name;groups.set(name,group);
+        }
+        const option=element('option','',label,groups.get(name)); option.value=value;
       }
       if (!keyboardActionOptions().some(x=>x[0]===binding.action)) {
         const missing=element('option','','Modelo não encontrado',action);
@@ -2312,13 +2362,18 @@
     }
   }
   function openKeyboardWindow(preselectAction=null) {
+    if(shortcutWindowOpen) {
+      shortcutEditorMessage('Salve ou cancele a edição dos atalhos antes de abrir as teclas gerais.',true);
+      scSave.focus({preventScroll:true});
+      return;
+    }
     if (!keyboardWindowOpen) {
       pendingKeyBindings=keyboardBindings.map(x=>({...x}));
       keyboardWindowOpen=true;
     }
     let symbolBindingIndex=-1;
     let isNewSymbolBinding=false;
-    const selectingSymbol=typeof preselectAction==='string' && catalogActions.has(preselectAction);
+    const selectingSymbol=typeof preselectAction==='string' && (catalogActions.has(preselectAction)||Boolean(findSnippetAction(preselectAction)));
     if (selectingSymbol) {
       symbolBindingIndex=pendingKeyBindings.findIndex(item=>item.action===preselectAction);
       if (symbolBindingIndex<0) {
@@ -2336,7 +2391,7 @@
     keyboardWindow.classList.remove('la-hidden');
     drawKeyboardRows();
     keyboardMessage(selectingSymbol
-      ? 'Símbolo selecionado. Grave uma combinação e clique em Salvar.'
+      ? 'Ação selecionada. Grave uma combinação e clique em Salvar.'
       : 'Selecione uma combinação e uma ação; salve para aplicar.');
     if (symbolBindingIndex>=0) {
       const recordButton=keyboardCustomRows.querySelectorAll('.la-kbcombo')[symbolBindingIndex];
@@ -2361,7 +2416,7 @@
   keyboardReset.addEventListener('click',()=>{ pendingKeyBindings=[];drawKeyboardRows();keyboardMessage('Atalhos personalizados limpos no rascunho.'); });
   keyboardNew.addEventListener('click',()=>{
     if (pendingKeyBindings.length >= 25) return keyboardMessage('Máximo de 25 atalhos.',true);
-    pendingKeyBindings.push({key:'',action:'format:bold'});
+    pendingKeyBindings.push({key:'',action:shortcuts.length?snippetAction(shortcuts[0].id):'format:bold'});
     drawKeyboardRows();
     keyboardMessage('Clique em “Gravar teclas…” no novo atalho.');
   });
@@ -2374,7 +2429,7 @@
     }
     keyboardBindings=pendingKeyBindings.map(x=>({...x}));
     storedLayout.keyboardBindings=keyboardBindings.map(x=>({...x}));
-    saveLayout(); closeKeyboardWindow();
+    saveLayout(); renderShortcutButtons(); closeKeyboardWindow();
   });
   keyboardWindow.addEventListener('keydown',event=>{
     if(event.key==='Escape' && !event.target.closest('[data-recording="1"]')) {
@@ -2387,8 +2442,19 @@
     scStatus.classList.toggle('la-warning',warning);
   }
   function selectedShortcut() { return editingShortcuts?.find(s=>s.id===chosenShortcutId) || null; }
+  function refreshShortcutKeyControls() {
+    const selected=selectedShortcut();
+    const keys=selected?snippetKeys(selected.id,editingKeyBindings||[]):[];
+    delete scKeyRecord.dataset.recording;
+    scKeyRecord.classList.remove('la-recording');
+    scKeyRecord.textContent='⌨ Gravar tecla…';
+    scKeyValue.textContent=keys.length?keys.join(', '):'Nenhuma';
+    scKeyRecord.disabled=!selected;
+    scKeyClear.disabled=!keys.length;
+  }
   function refreshShortcutForm() {
     const selected=selectedShortcut();
+    refreshShortcutKeyControls();
     scName.disabled=scTemplate.disabled=scCaretMarker.disabled=scSelectionMarker.disabled=!selected;
     scName.value=selected?.label || '';
     scTemplate.value=selected?.template || '';
@@ -2401,7 +2467,9 @@
     editingShortcuts?.forEach((entry,index)=>{
       const row=element('div','la-scrow',undefined,scList);
       const pick=element('button','la-scpick',entry.label || '(sem nome)',row);
-      pick.type='button'; pick.title=entry.label || 'Atalho sem nome';
+      pick.type='button';
+      const keys=snippetKeys(entry.id,editingKeyBindings||[]);
+      pick.title=(entry.label||'Atalho sem nome')+(keys.length?' · '+keys.join(', '):'');
       pick.setAttribute('aria-current',String(entry.id===chosenShortcutId));
       pick.addEventListener('click',()=>{
         chosenShortcutId=entry.id; refreshShortcutList(); refreshShortcutForm();
@@ -2427,7 +2495,13 @@
     });
   }
   function openShortcutEditor() {
+    if(keyboardWindowOpen) {
+      keyboardMessage('Salve ou cancele a edição das teclas antes de editar os modelos.',true);
+      keyboardSave.focus({preventScroll:true});
+      return;
+    }
     editingShortcuts=cloneShortcuts(shortcuts);
+    editingKeyBindings=keyboardBindings.map(item=>({...item}));
     chosenShortcutId=editingShortcuts[0]?.id || null;
     shortcutWindowOpen=true;
     shortcutWindow.classList.remove('la-hidden');
@@ -2437,7 +2511,8 @@
     if (chosenShortcutId) scName.focus({preventScroll:true}); else scNew.focus({preventScroll:true});
   }
   function closeShortcutEditor() {
-    shortcutWindowOpen=false; editingShortcuts=null; chosenShortcutId=null;
+    shortcutWindowOpen=false; editingShortcuts=null; editingKeyBindings=null; chosenShortcutId=null;
+    delete scKeyRecord.dataset.recording;
     shortcutWindow.classList.add('la-hidden');
   }
   function validateShortcutDraft(list) {
@@ -2471,6 +2546,42 @@
     scTemplate.setSelectionRange(start+marker.length,start+marker.length);
     updateChosenShortcut(); scTemplate.focus({preventScroll:true});
   }
+  scKeyRecord.addEventListener('click',()=>{
+    if(!selectedShortcut())return;
+    scKeyRecord.dataset.recording='1';
+    scKeyRecord.classList.add('la-recording');
+    scKeyRecord.textContent='Pressione…';
+    scKeyRecord.focus({preventScroll:true});
+    shortcutEditorMessage('Pressione Ctrl ou Alt com uma letra, número ou F2–F12. Esc cancela a gravação.');
+  });
+  scKeyRecord.addEventListener('keydown',event=>{
+    if(scKeyRecord.dataset.recording!=='1')return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(event.key==='Escape'){
+      refreshShortcutKeyControls();shortcutEditorMessage('Gravação cancelada.');return;
+    }
+    if(event.repeat)return;
+    const key=eventKeyCombo(event);
+    if(!key)return;
+    const selected=selectedShortcut();
+    if(!selected)return;
+    const result=addSnippetBinding(editingKeyBindings,editingShortcuts,selected.id,key);
+    if(result.status==='invalid')return shortcutEditorMessage('Combinação reservada ou inválida. Escolha outra.',true);
+    if(result.status==='conflict')return shortcutEditorMessage('Esta combinação já está em uso.',true);
+    if(result.status==='limit')return shortcutEditorMessage('Máximo de 25 combinações. Remova uma antes de adicionar outra.',true);
+    if(result.status==='ok')editingKeyBindings=result.bindings;
+    refreshShortcutKeyControls();refreshShortcutList();
+    shortcutEditorMessage(key+' atribuído no rascunho. Salve para confirmar.');
+  },true);
+  scKeyRecord.addEventListener('blur',()=>{
+    if(scKeyRecord.dataset.recording==='1')refreshShortcutKeyControls();
+  });
+  scKeyClear.addEventListener('click',()=>{
+    const selected=selectedShortcut();if(!selected)return;
+    editingKeyBindings=editingKeyBindings.filter(item=>item.action!==snippetAction(selected.id));
+    refreshShortcutKeyControls();refreshShortcutList();
+    shortcutEditorMessage('Teclas removidas no rascunho. Salve para confirmar.');
+  });
   scName.addEventListener('input',updateChosenShortcut);
   scTemplate.addEventListener('input',updateChosenShortcut);
   scCaretMarker.addEventListener('click',()=>insertShortcutMarker(CURSOR_MARKER));
@@ -2493,6 +2604,8 @@
     const error=validateShortcutDraft(editingShortcuts);
     if (error) {shortcutEditorMessage(error,true); return;}
     shortcuts=cloneShortcuts(editingShortcuts);
+    keyboardBindings=pruneSnippetBindings(editingKeyBindings,shortcuts);
+    storedLayout.keyboardBindings=keyboardBindings.map(item=>({...item}));
     storedLayout.shortcuts=cloneShortcuts(shortcuts);
     saveLayout();
     renderShortcutButtons();
@@ -3542,6 +3655,7 @@
     return visibilityState();
   }
   document.addEventListener('keydown', event => {
+    if ((keyboardWindowOpen||shortcutWindowOpen)&&event.composedPath().includes(host)) return;
     if ((event.code === 'KeyL' || String(event.key).toLowerCase() === 'l') &&
         event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.repeat) {
       event.preventDefault();event.stopImmediatePropagation();toggleWithShortcut();
@@ -4126,7 +4240,7 @@
   // The real site's editor is deliberately excluded: Chrome and ProseMirror
   // retain their own shortcuts outside the LaTeX Anywhere editing surfaces.
   shadow.addEventListener('keydown',event=>{
-    if (!extensionEnabled || event.repeat || keyboardWindowOpen || event.isComposing) return;
+    if (!extensionEnabled || event.repeat || keyboardWindowOpen || shortcutWindowOpen || event.isComposing) return;
     const key=eventKeyCombo(event);
     if (!key) return;
     const action=FIXED_KEY_ACTIONS[key] || keyboardBindings.find(x=>x.key===key)?.action;
@@ -4145,7 +4259,7 @@
       insertCatalogCommand(snapshot,item.command,item.template===true,item.display===true);
       return;
     }
-    const preset=shortcuts.find(x=>`snippet:${x.id}`===action);
+    const preset=findSnippetAction(action);
     if (!preset) return;
     insertMathShortcut(preset,snapshot);
   },true);
@@ -4306,7 +4420,7 @@
   backdrop.addEventListener('mousedown', (e) => { if(e.target === backdrop) closeModal(); });
 
   shadow.addEventListener('keydown', (e) => {
-    if (!modalOpen) return;
+    if (!modalOpen || keyboardWindowOpen || shortcutWindowOpen) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeModal(); }
     if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); e.stopPropagation(); insertFromModal(); }
     if (e.key === 'Tab') {
@@ -4451,6 +4565,7 @@
     }
   });
   document.addEventListener('keydown', (e) => {
+    if ((keyboardWindowOpen||shortcutWindowOpen)&&e.composedPath().includes(host)) return;
     if (extensionEnabled && !modalOpen && e.altKey && e.shiftKey && e.code === 'KeyM' && currentTarget && isEligible(currentTarget)) {
       e.preventDefault(); openModal();
     }

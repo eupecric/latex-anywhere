@@ -2,7 +2,7 @@
 
 Extensão para Google Chrome (Manifest V3) que adiciona um editor e uma pré-visualização LaTeX a campos de texto em sites compatíveis, incluindo `textarea` e `contenteditable`.
 
-**Versão atual: 1.11.0.** Primeira versão no repositório: 1.10.0.
+**Versão atual: 1.11.1.** Primeira versão no repositório: 1.10.0.
 
 ## Instalação em modo desenvolvedor
 
@@ -28,7 +28,7 @@ Extensão para Google Chrome (Manifest V3) que adiciona um editor e uma pré-vis
 - Prévia e editores móveis/redimensionáveis com opção de sincronizar ou aplicar manualmente.
 - Edição inline ou separada de fórmulas, incluindo ambientes multilinha.
 - Barra de formatação e catálogo de símbolos LaTeX com busca e categorias.
-- Atalhos de inserção e teclas configuráveis por site; `Ctrl+B`, `Ctrl+I`, `Ctrl+U` fixos nos editores da extensão.
+- Teclas configuráveis por site para todos os atalhos LaTeX (Inline, Multiline, Align e modelos personalizados), símbolos e formatação; `Ctrl+B`, `Ctrl+I`, `Ctrl+U` fixos nos editores da extensão.
 - Menu de contexto dos símbolos: **Copiar LaTeX** e **Definir tecla de atalho**.
 - Zoom independente nas visualizações e modo de minimizar a barra.
 - Ocultação e minimização com escopos independentes: nesta aba, neste domínio ou em todos os sites; recuperação pelo ícone do Chrome.
@@ -64,6 +64,12 @@ Documentação adicional: [visibilidade e minimização por escopo](docs/VISIBIL
 - `extension/` — código da extensão, ícones, manifesto e bibliotecas locais.
 - `docs/` — documentação da versão importada e capturas.
 - `tests/` — página local simples para experimentar a extensão.
+
+## Teclas dos atalhos LaTeX
+
+Na barra **Atalhos**, clique em **Editar atalhos**, selecione um modelo (Inline, Multiline, Align ou um personalizado) e clique em **Gravar tecla…**. Pressione a combinação desejada e salve. Você também pode clicar com o botão direito em um botão de atalho ou abrir **⌨ Teclas** e selecionar a ação no grupo **Atalhos LaTeX**.
+
+As teclas funcionam nos editores da extensão, não interceptam o campo original do site, preservam a seleção e posicionam o cursor no marcador `{{cursor}}`. É possível atribuir mais de uma combinação ao mesmo modelo. Renomear ou reordenar preserva as teclas; excluir o modelo elimina suas associações ao salvar. Combinações duplicadas e reservadas são rejeitadas. As preferências continuam locais por site.
 
 ## Atalhos Markdown
 

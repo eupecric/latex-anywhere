@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.1
+
+- Assign keyboard combinations directly in the built-in and custom LaTeX snippet editor.
+- Show assigned keys in the snippet toolbar and allow right-click assignment.
+- Group snippet actions in the general keyboard settings; preserve stable bindings across rename/reorder and clean them on deletion.
+- Reject conflicting and reserved combinations; save snippet and key edits together.
+
 ## 1.11.0
 
 - Add local MathJax 3.2.2 SVG as default, KaTeX HTML with 20 local WOFF2 fonts, and legacy MathML.
