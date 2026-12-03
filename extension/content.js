@@ -804,6 +804,12 @@
     :host([data-render-spacing="wide"]) .la-preview .la-display { margin:.65em 0; padding:.2em 0; }
     :host([data-render-spacing="wide"]) .la-markdown-token.la-markdown-block { margin:.55em 0; }
     .la-markdown-node .la-display { max-width:100%; }
+    @media (prefers-color-scheme:dark) {
+      :host([data-render-highlight="true"]) .la-markdown-token,
+      :host([data-render-highlight="true"]) .la-math-token { background:#293b56; }
+      .la-markdown-token:hover, .la-markdown-token:focus-visible,
+      .la-math-token:hover, .la-math-token:focus-visible { background:#334d73; outline-color:#6787be; }
+    }
   `;
   shadow.appendChild(style);
 
@@ -2013,7 +2019,7 @@
         }
         remaining -= length;
       } else if (child.nodeType === Node.ELEMENT_NODE && (child.classList.contains('la-math-token') || child.classList.contains('la-markdown-token'))) {
-        const length = (child.dataset.latexRaw || child.dataset.markdownRaw || '').length;
+        const length = (child.classList.contains('la-markdown-token')?serializeMarkdownToken(child):(child.dataset.latexRaw||'')).length;
         if (remaining < length) {
           range.setStart(peekBody, index + (remaining > length / 2 ? 1 : 0));
           range.collapse(true); return range;
