@@ -25,6 +25,18 @@
     await select(9);
     check(offset(9)&&mirror.dataset.kind==='math'&&body.querySelector('.la-math-token[data-la-mirror-active="1"]'),'rendered formula interior mapped and marked');
     check(body.querySelector('.la-math-token svg, .la-math-token math'),'formula remains rendered');
+    await chrome.storage.local.set({'latex-anywhere-rendering-v1':{engine:'katex-html',spacing:'document',highlight:false}});
+    await delay(160);
+    const htmlToken=body.querySelector('.la-math-token[data-la-mirror-active="1"]');
+    check(offset(9)&&htmlToken?.dataset.renderEngine==='katex-html','mirror follows KaTeX HTML engine switch');
+    const htmlRect=htmlToken.querySelector('.katex-html').getBoundingClientRect();
+    const mirrorRect=mirror.getBoundingClientRect();
+    check(Math.min(Math.abs(mirrorRect.left-htmlRect.left),Math.abs(mirrorRect.left-htmlRect.right))<=3,'KaTeX HTML visible glyph boundary');
+    await chrome.storage.local.set({'latex-anywhere-rendering-v1':{engine:'katex-mathml',spacing:'document',highlight:false}});
+    await delay(160);
+    check(offset(9)&&body.querySelector('.la-math-token[data-render-engine="katex-mathml"][data-la-mirror-active="1"]'),'mirror follows MathML engine switch');
+    await chrome.storage.local.set({'latex-anywhere-rendering-v1':{engine:'mathjax-svg',spacing:'document',highlight:false}});
+    await delay(160);
     await select(raw.length);
     check(offset(raw.length)&&!body.querySelector('[data-la-mirror-active]'),'caret after math is mapped back to literal text');
     await select(1,4);check(!visible(),'noncollapsed selection hides mirror');

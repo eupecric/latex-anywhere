@@ -191,7 +191,8 @@
     const node=point.node;
     // Display-math tokens fill an entire row. Measure the glyphs themselves,
     // not the full-width wrapper, for a meaningful formula boundary.
-    const graphic=node.querySelector?.('svg,math,.katex-html')||node;
+    const engine=node.dataset?.renderEngine;
+    const graphic=(engine==='katex-html'?node.querySelector?.('.katex-html'):engine==='mathjax-svg'?node.querySelector?.('svg'):node.querySelector?.('math'))||node.querySelector?.('.katex-html,svg,math')||node;
     const boxes=[...graphic.getClientRects()].filter(b=>b.height>0);
     const box=point.side==='end'?boxes[boxes.length-1]:boxes[0];
     if(!box)return null;
