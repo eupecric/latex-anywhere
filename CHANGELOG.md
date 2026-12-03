@@ -3,6 +3,22 @@
 All notable changes to LaTeX Anywhere are recorded here. Versions follow the
 extension manifest version; dates refer to repository publication milestones.
 
+## [1.10.5] - 2026-12-03
+
+### Math shortcut caret
+
+- Capture the preview selection before toolbar buttons can move focus.
+- Insert shortcuts using source offsets and restore the caret at the template
+  cursor marker, keeping the new formula editable even when wrapping selected text.
+- Reuse the same insertion path for custom keyboard shortcuts.
+- Add regression tests for inline, display, align, selected text, adjacent
+  rendered math, custom templates and stale selections.
+
+### Verification
+
+- JavaScript syntax and seven regression cases with mocked UI adapters passed.
+- Native Chrome and ChatGPT integration still require browser testing.
+
 ## [1.10.4] - 2026-11-23
 
 ### Markdown shortcuts toolbar

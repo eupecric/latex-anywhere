@@ -1,5 +1,5 @@
 /*
- * LaTeX Anywhere v1.10.4 — Markdown editing shortcuts.
+ * LaTeX Anywhere v1.10.5 — preserve caret in newly inserted math shortcuts.
  * Runs locally in Chrome's ISOLATED world; sends no data to any service.
  * By default, original field is only modified after Apply; live apply is opt-in.
  */
@@ -2128,44 +2128,21 @@
     return {text, caretOffset:caret === null ? text.length : caret};
   }
 
-  function insertMathShortcut(definition) {
+  function insertMathShortcut(definition, snapshot = formattingSnapshot('preview')) {
     const template = definition?.template;
-    if (typeof template !== 'string') return;
-    if (fullTextOpen) {
-      const start = fullTextInput.selectionStart;
-      const end = fullTextInput.selectionEnd;
-      const selected = fullTextInput.value.slice(start,end);
-      const built = shortcutTemplateContent(template,selected);
-      fullTextInput.setRangeText(built.text,start,end,'end');
-      const caret = start + built.caretOffset;
-      fullTextInput.setSelectionRange(caret,caret);
-      syncFullTextDraft();
-      fullTextInput.focus({preventScroll:true});
-      return;
-    }
-    if (activeFormulaEdit) finishCurrentFormulaEdit();
-    let range = editableSelectionRange()?.cloneRange();
-    if (!range) {
-      range = document.createRange();
-      range.selectNodeContents(peekBody);
-      range.collapse(false);
-    }
-    const selectedText = serializeChildren(range.cloneContents());
-    peekBody.focus({preventScroll:true});
-    const selection = previewSelection();
-    if (!selection) return;
-    const built = shortcutTemplateContent(template,selectedText);
-    range.deleteContents();
-    const node = document.createTextNode(built.text);
-    range.insertNode(node);
-    const newRange = document.createRange();
-    newRange.setStart(node,built.caretOffset);
-    newRange.collapse(true);
-    selection.removeAllRanges();
-    selection.addRange(newRange);
-    previewSoftBreakAtEnd = false;
-    setDraft(serializeEditable());
-    // Never prematurely render a new math body while the cursor is inside it.
+    if (typeof template !== 'string' || !snapshot) return;
+    const {source,start,end}=snapshot;
+    if (!Number.isInteger(start) || !Number.isInteger(end) ||
+        start<0 || end<start || end>source.length) return;
+    const built=shortcutTemplateContent(template,source.slice(start,end));
+    // Use stable source coordinates, not a live DOM Range that can be
+    // changed by focus(), tokenization or the host editor's selection.
+    applyFormattedSnapshot(snapshot,{
+      status:'ok',
+      text:source.slice(0,start)+built.text+source.slice(end),
+      caret:start+built.caretOffset,
+      keepCaretSource:true
+    });
   }
 
   function renderShortcutButtons() {
@@ -2183,10 +2160,20 @@
         const code=element('code','',compact.trim().slice(0,28),button);
         code.title=definition.template;
       }
+      let pendingSelection=null;
       button.addEventListener('pointerdown',event=>{
-        if (event.button===0) event.preventDefault();
+        if (event.button!==0) return;
+        // Capture before the toolbar or page can move the editor selection.
+        pendingSelection=formattingSnapshot('preview');
+        event.preventDefault();
       });
-      button.addEventListener('click',()=>insertMathShortcut(definition));
+      button.addEventListener('pointercancel',()=>{pendingSelection=null;});
+      button.addEventListener('click',event=>{
+        const snapshot=event.detail===0 ? formattingSnapshot('preview')
+          : pendingSelection || formattingSnapshot('preview');
+        pendingSelection=null;
+        insertMathShortcut(definition,snapshot);
+      });
     }
   }
   renderShortcutButtons();
@@ -3783,7 +3770,9 @@
       }
       const scroll=peekBody.scrollTop;
       setDraft(result.text);
-      renderEditableDraft(snapshot.start===snapshot.end ? result.caret : null);
+      // Snippets can wrap a nonempty selection as well as insert an empty
+      // pair. Both must remain raw at the intended caret until the user exits.
+      renderEditableDraft(result.keepCaretSource || snapshot.start===snapshot.end ? result.caret : null);
       peekBody.scrollTop=scroll;
       peekBody.focus({preventScroll:true});
       restorePreviewCaret(result.caret);
@@ -4099,11 +4088,7 @@
     }
     const preset=shortcuts.find(x=>`snippet:${x.id}`===action);
     if (!preset) return;
-    const selected=snapshot.source.slice(snapshot.start,snapshot.end);
-    const built=shortcutTemplateContent(preset.template,selected);
-    applyFormattedSnapshot(snapshot,{status:'ok',
-      text:snapshot.source.slice(0,snapshot.start)+built.text+snapshot.source.slice(snapshot.end),
-      caret:snapshot.start+built.caretOffset});
+    insertMathShortcut(preset,snapshot);
   },true);
 
 

@@ -2,7 +2,7 @@
 
 Extensão para Google Chrome (Manifest V3) que adiciona um editor e uma pré-visualização LaTeX a campos de texto em sites compatíveis, incluindo `textarea` e `contenteditable`.
 
-**Versão atual: 1.10.4.** Primeira versão no repositório: 1.10.0.
+**Versão atual: 1.10.5.** Primeira versão no repositório: 1.10.0.
 
 ## Instalação em modo desenvolvedor
 
@@ -80,7 +80,7 @@ Após editar `extension/`, clique em **Recarregar** na página de extensões e a
 
 ## Releases and version history
 
-The first version published to this repository is **v1.10.0**; the current development version is **v1.10.4**. See
+The first version published to this repository is **v1.10.0**; the current development version is **v1.10.5**. See
 [CHANGELOG.md](CHANGELOG.md) for the version history. Each subsequent change
 should update `extension/manifest.json`, the changelog, and the corresponding
 Git commit. The extension is intended for a future free Chrome Web Store
