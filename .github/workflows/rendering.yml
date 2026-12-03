@@ -1,0 +1,31 @@
+name: Rendering regression
+on:
+  push:
+    paths:
+      - 'extension/**'
+      - 'tests/**'
+      - '.github/workflows/rendering.yml'
+  pull_request:
+    paths:
+      - 'extension/**'
+      - 'tests/**'
+      - '.github/workflows/rendering.yml'
+permissions:
+  contents: read
+jobs:
+  rendering:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check JavaScript syntax and regression tests
+        run: |
+          find extension -name '*.js' -print0 | xargs -0 -n 1 node --check
+          node tests/markdown-shortcuts.test.js
+          node tests/math-shortcut-caret.test.js
+          node tests/integrated-rendering.test.js
+      - name: Test actual local renderers in Chrome
+        run: |
+          google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --allow-file-access-from-files --virtual-time-budget=15000 --dump-dom "file://$PWD/tests/rendering-browser.html" > /tmp/rendering.html
+          cat /tmp/rendering.html
+          grep -q 'data-status="pass"' /tmp/rendering.html
