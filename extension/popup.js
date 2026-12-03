@@ -1,4 +1,4 @@
-/* LaTeX Anywhere v1.10.3 — scoped hide/minimize preferences. */
+/* LaTeX Anywhere v1.11.0 — scoped hide/minimize preferences. */
 'use strict';
 const GLOBAL_HIDDEN='latex-anywhere-visibility-v2:global-hidden';
 const DOMAIN_HIDDEN='latex-anywhere-visibility-v2:domain-hidden:';
@@ -81,4 +81,22 @@ for(const [field,input] of Object.entries(fields)){
 chrome.storage.onChanged.addListener((changes,area)=>{
   if(ready&&(area==='local'||area==='session'))void refresh();
 });
+const RENDER_KEY='latex-anywhere-rendering-v1';
+const engineInput=document.getElementById('renderEngine');
+const spacingInput=document.getElementById('renderSpacing');
+const highlightInput=document.getElementById('renderHighlight');
+async function refreshRendering(){
+  const value=(await chrome.storage.local.get(RENDER_KEY))[RENDER_KEY]||{};
+  engineInput.value=['mathjax-svg','katex-html','katex-mathml'].includes(value.engine)?value.engine:'mathjax-svg';
+  spacingInput.value=['compact','document','wide'].includes(value.spacing)?value.spacing:'document';
+  highlightInput.checked=value.highlight===true;
+}
+for(const input of [engineInput,spacingInput,highlightInput]) input.addEventListener('change',async()=>{
+  try{await chrome.storage.local.set({[RENDER_KEY]:{engine:engineInput.value,spacing:spacingInput.value,highlight:highlightInput.checked}});}
+  catch{status.textContent='Falha ao salvar renderização.';await refreshRendering();}
+});
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==='local'&&RENDER_KEY in changes)void refreshRendering();
+});
+void refreshRendering().catch(()=>{});
 void init();

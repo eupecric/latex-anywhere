@@ -50,7 +50,7 @@
     const html=selected==='katex-html'&&globalThis.LatexAnywhereKaTeXAssets;
     if(html) globalThis.LatexAnywhereKaTeXAssets.installFonts();
     const actual=html?'katex-html':'katex-mathml';
-    globalThis.LatexAnywhereKaTeX.render(source,target,{...options,output:html?'htmlAndMathml':'mathml'});
+    globalThis.LatexAnywhereKaTeX.render(source.replace(/\\centernot(?=\\[A-Za-z]+)/g,'\\not'),target,{...options,output:html?'htmlAndMathml':'mathml'});
     target.dataset.renderEngine=actual;
     return actual;
   }

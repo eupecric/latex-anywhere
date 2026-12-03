@@ -128,28 +128,118 @@
   }
   function codeRanges(source) {
     const ranges=[];
-    try {
-      let at=0;
-      for (const block of markedApi.lexer(source,parserOptions)) {
-        const raw=block.raw || '';
-        if (block.type==='code') ranges.push([at,at+raw.length]);
-        else if (block.type==='paragraph' || block.type==='heading' || block.type==='text') {
-          let inner=0;
-          for (const token of block.tokens || inlineTokens(raw)) {
-            if (token.type==='codespan') ranges.push([at+inner,at+inner+(token.raw||'').length]);
-            inner+=(token.raw||'').length;
-          }
+    let fence=null, at=0;
+    for(const line of source.match(/.*(?:\r\n|\n|\r|$)/g)||[]) {
+      if(!line) continue;
+      const body=line.replace(/^(?:[ \t]*>[ \t]?)*[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+)?/,'');
+      const m=/^(\x60{3,}|~{3,})([^\r\n]*)/.exec(body);
+      if(fence) {
+        if(m && m[1][0]===fence.char && m[1].length>=fence.length && !m[2].trim()) {
+          ranges.push([fence.at,at+line.length]); fence=null;
         }
-        at+=raw.length;
+      } else if(m) fence={at,char:m[1][0],length:m[1].length};
+      at+=line.length;
+    }
+    if(fence) ranges.push([fence.at,source.length]);
+    try {
+      let offset=0;
+      for(const block of markedApi.lexer(source,parserOptions)) {
+        const raw=block.raw||'';
+        if(source.slice(offset,offset+raw.length)!==raw) break;
+        if(block.type==='code') ranges.push([offset,offset+raw.length]);
+        offset+=raw.length;
       }
-    } catch { /* The LaTeX lexer still handles malformed Markdown as source. */ }
+    } catch {}
+    const inRange=i=>ranges.find(([a,b])=>i>=a&&i<b);
+    const escaped=i=>{let n=0;while(i>0&&source[--i]==='\\')n++;return n%2===1;};
+    const runs=[...source.matchAll(/\x60+/g)];
+    for(let i=0;i<runs.length;i++) {
+      const open=runs[i];
+      if(inRange(open.index)||escaped(open.index)) continue;
+      for(let j=i+1;j<runs.length;j++) {
+        const close=runs[j];
+        if(inRange(close.index)) break;
+        if(close[0].length===open[0].length) {
+          ranges.push([open.index,close.index+close[0].length]);i=j;break;
+        }
+      }
+    }
     return ranges;
   }
-  function paint(parent,piece) {
+  // Mask complete math spans BEFORE lexing Markdown. Marked therefore sees
+  // one continuous document, including nested lists, tables and emphasis.
+  // Each mask is reversible and never stored or sent to the original field.
+  function integrate(source,segments) {
+    let prefix='LAQMATHTOKENQ';
+    while(source.includes(prefix)) prefix+='Q';
+    const lookup=new Map();
+    let masked='', number=0;
+    for(const part of segments) {
+      if(part.kind==='math') {
+        const marker=prefix+(number++)+'QEND';
+        lookup.set(marker,part);
+        masked+=marker;
+      } else masked+=part.value;
+    }
+    const pattern=()=>new RegExp(prefix+'\\d+QEND','g');
+    const inflate=raw=>raw.replace(pattern(),marker=>lookup.get(marker).raw);
+    const result=[];
+    for(const piece of parts(masked)) {
+      const raw=piece.raw;
+      let at=0, length=0;
+      const entries=[];
+      for(const match of raw.matchAll(pattern())) {
+        const part=lookup.get(match[0]);
+        if(!part) continue;
+        const before=raw.slice(at,match.index);
+        if(piece.kind==='text' && before) result.push({kind:'text',raw:before});
+        length+=before.length;
+        if(piece.kind==='text') result.push({...part});
+        else entries.push({marker:match[0],part,start:length,end:length+part.raw.length});
+        length+=part.raw.length;
+        at=match.index+match[0].length;
+      }
+      if(piece.kind==='text') {
+        if(at<raw.length) result.push({kind:'text',raw:raw.slice(at)});
+      } else result.push({...piece,raw:inflate(raw),entries});
+    }
+    // Never silently drop bytes, even for unusual Marked normalization cases.
+    if(result.map(p=>p.raw).join('')!==source) return segments.map(p=>p.kind==='math'?p:{kind:'text',raw:p.value});
+    return result;
+  }
+  function paint(parent,piece,renderMath) {
     if (piece.block) paintBlock(parent,piece.token);
     else paintInline(parent,[piece.token]);
+    if(!piece.entries?.length) return;
+    const byMarker=new Map(piece.entries.map(entry=>[entry.marker,entry]));
+    const pattern=new RegExp(piece.entries.map(e=>e.marker).join('|'),'g');
+    const walker=document.createTreeWalker(parent,NodeFilter.SHOW_TEXT);
+    const texts=[];
+    while(walker.nextNode()) texts.push(walker.currentNode);
+    for(const node of texts) {
+      const value=node.nodeValue||'';
+      let at=0;
+      const fragment=document.createDocumentFragment();
+      for(const match of value.matchAll(pattern)) {
+        const entry=byMarker.get(match[0]);
+        fragment.appendChild(document.createTextNode(value.slice(at,match.index)));
+        const literal=node.parentElement?.closest('code,pre');
+        const math=literal?null:renderMath?.(entry.part,entry);
+        fragment.appendChild(math||document.createTextNode(entry.part.raw));
+        at=match.index+match[0].length;
+      }
+      if(at) {
+        fragment.appendChild(document.createTextNode(value.slice(at)));
+        node.replaceWith(fragment);
+      }
+    }
+    for(const link of parent.querySelectorAll('a[href]')) {
+      if(piece.entries.some(e=>link.getAttribute('href').includes(e.marker))) {
+        link.removeAttribute('href'); link.removeAttribute('target');
+      }
+    }
   }
-  const api={parts,paint,codeRanges};
+  const api={parts,paint,codeRanges,integrate};
   globalThis.LatexAnywhereMarkdown=api;
   if (typeof module!=='undefined' && module.exports) module.exports=api;
 })();

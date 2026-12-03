@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.0
+
+- Add local MathJax 3.2.2 SVG as default, KaTeX HTML with 20 local WOFF2 fonts, and legacy MathML.
+- Integrate math spans into Markdown tokens before rendering and preserve exact source ranges for nested formula editing.
+- Add persistent engine, spacing and editable-highlight preferences in the popup.
+- Keep the original draft, local-only rendering, zoom and scoped visibility controls.
+- Add regression coverage for integrated parsing, source reconstruction and render preferences.
+
 All notable changes to LaTeX Anywhere are recorded here. Versions follow the
 extension manifest version; dates refer to repository publication milestones.
 

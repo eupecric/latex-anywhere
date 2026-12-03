@@ -2,7 +2,7 @@
 
 Extensão para Google Chrome (Manifest V3) que adiciona um editor e uma pré-visualização LaTeX a campos de texto em sites compatíveis, incluindo `textarea` e `contenteditable`.
 
-**Versão atual: 1.10.5.** Primeira versão no repositório: 1.10.0.
+**Versão atual: 1.11.0.** Primeira versão no repositório: 1.10.0.
 
 ## Instalação em modo desenvolvedor
 
@@ -15,6 +15,11 @@ Extensão para Google Chrome (Manifest V3) que adiciona um editor e uma pré-vis
 > Se a extensão já está instalada, mantenha a mesma pasta no Chrome para preservar o identificador e as preferências; atualize os arquivos e use **Recarregar** em `chrome://extensions`.
 
 ## Recursos
+
+- Renderização matemática selecionável no popup: MathJax SVG (padrão), KaTeX HTML + MathML com fontes próprias e KaTeX MathML nativo.
+- Markdown integrado: fórmulas podem aparecer em listas, tabelas, títulos e ênfases sem fragmentar o documento; edição do LaTeX original preservada.
+- Espaçamento Compacto / Documento / Amplo e destaque permanente opcional, persistentes globalmente.
+- Todos os mecanismos, estilos e fontes são empacotados localmente; nenhuma API do Mathpix ou CDN é necessária.
 
 - Renderização de Markdown: títulos, ênfase, listas, tabelas, citações, links e blocos de código, mantendo o Markdown original ao aplicar.
 - Barra independente de **atalhos Markdown**, posicionada entre os atalhos LaTeX e a formatação matemática; disponível na prévia, no editor principal e no editor separado. Oferece títulos, negrito, itálico, riscado, link, listas, citação, código, tabela e linha horizontal.

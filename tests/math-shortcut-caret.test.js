@@ -21,7 +21,7 @@ const run=new Function('state', 'const CURSOR_MARKER="{{cursor}}", SELECTION_MAR
   'const document={createTextNode(raw){return {kind:"raw",raw};}};'+
   'const markdown={parts(raw){return [{kind:"text",raw}];}};'+
   'const markdownToken=p=>({kind:"markdown",raw:p.raw}); const mathToken=p=>({kind:"math",raw:p.raw});'+
-  'const mathSegments=state.mathSegments; const resetFormulaEditor=()=>{}; const ensureTypingPositionAfterFormula=()=>{};'+
+  'const mathSegments=state.mathSegments; const integratedSegments=s=>mathSegments(s).map(p=>p.kind==='math'?p:{kind:'text',raw:p.value}); const resetFormulaEditor=()=>{}; const ensureTypingPositionAfterFormula=()=>{};'+
   'function setDraft(text){previewDraftText=text;state.text=text;state.calls.push("draft");}'+
   'function serializeEditable(){return state.original;} function restorePreviewCaret(n){state.caret=n;state.calls.push("caret");}'+
   'function updatePeekStatus(msg){state.warning=msg;} function formattingSnapshot(){return state.snapshot;}'+

@@ -13,3 +13,8 @@ copyright notice and license terms.
 
 This project also bundles the Marked 4.0.19 Markdown parser under the MIT
 License. See extension/vendor/LICENCA-MARKED.txt for copyright and license.
+
+This project also bundles MathJax 3.2.2 (Apache License 2.0),
+Copyright The MathJax Consortium. See extension/vendor/LICENCA-MATHJAX.txt.
+KaTeX 0.16.27 styles and WOFF2 font assets are distributed locally from the
+upstream KaTeX release sources under its MIT license (LICENCA-KATEX.txt).

@@ -1,5 +1,5 @@
 /*
- * LaTeX Anywhere v1.10.5 — preserve caret in newly inserted math shortcuts.
+ * LaTeX Anywhere v1.11.0 — integrated Markdown and selectable local math rendering.
  * Runs locally in Chrome's ISOLATED world; sends no data to any service.
  * By default, original field is only modified after Apply; live apply is opt-in.
  */
@@ -14,6 +14,8 @@
   const symbolCatalog = globalThis.LatexAnywhereCatalog;
   const markdown = globalThis.LatexAnywhereMarkdown;
   const mdShortcuts = globalThis.LatexAnywhereMarkdownShortcuts;
+  const rendering = globalThis.LatexAnywhereRender;
+  let renderPreferences = rendering.normalize();
   if (!katex || !formatter || !symbolCatalog || !markdown || !mdShortcuts || !document.documentElement) return;
 
   let currentTarget = null;
@@ -780,6 +782,28 @@
       .la-kbcombo,.la-kbaction {background:#25334b;color:#eef4ff;border-color:#455879;}
       .la-kbcombo[disabled],.la-kbdelete,.la-kbsecondary {background:#26334a;color:#d4e0fa;}
     }
+  `;
+  style.textContent += globalThis.LatexAnywhereKaTeXAssets.css + String.raw`
+    .la-preview { line-height:1.55; }
+    .la-preview .la-equation { vertical-align:baseline; }
+    .la-equation[data-render-engine="mathjax-svg"] > svg { display:inline-block; font-size:1.08em; max-width:none; }
+    .la-preview .la-display { display:block; text-align:center; margin:.36em 0; padding:.12em 0; overflow-x:auto; }
+    .la-markdown-token, .la-math-token { background:transparent; padding:0; margin:0; }
+    .la-markdown-token.la-markdown-block { width:auto; margin:.24em 0; }
+    .la-markdown-node li { margin:.12em 0; }
+    .la-markdown-node li > p { margin:0; }
+    .la-markdown-node ul, .la-markdown-node ol { margin:.25em 0; }
+    :host([data-render-highlight="true"]) .la-markdown-token,
+    :host([data-render-highlight="true"]) .la-math-token { background:#f1f4ff; }
+    .la-markdown-token:hover, .la-markdown-token:focus-visible,
+    .la-math-token:hover, .la-math-token:focus-visible { background:#e8eeff; outline-color:#94adea; }
+    :host([data-render-spacing="compact"]) .la-preview { line-height:1.32; }
+    :host([data-render-spacing="compact"]) .la-preview .la-display { margin:.15em 0; }
+    :host([data-render-spacing="compact"]) .la-markdown-token.la-markdown-block { margin:0; }
+    :host([data-render-spacing="wide"]) .la-preview { line-height:1.85; }
+    :host([data-render-spacing="wide"]) .la-preview .la-display { margin:.65em 0; padding:.2em 0; }
+    :host([data-render-spacing="wide"]) .la-markdown-token.la-markdown-block { margin:.55em 0; }
+    .la-markdown-node .la-display { max-width:100%; }
   `;
   shadow.appendChild(style);
 
@@ -1701,6 +1725,8 @@
     return pieces;
   }
 
+  function integratedSegments(source) { return markdown.integrate(source,mathSegments(source)); }
+
   // centernot requires an external LaTeX package. Approximate its appearance
   // with \not solely for KaTeX previews; never rewrite the user's LaTeX.
   const displayMathSource = value => value.replace(/\\centernot(?=\\[A-Za-z]+)/g, '\\not');
@@ -1746,69 +1772,74 @@
     }
   }
 
-  function mathToken(part) {
-    const span = element('span', part.display ? 'la-equation la-math-token la-display' : 'la-equation la-math-token');
-    span.contentEditable = 'false';
-    span.tabIndex = 0;
-    span.dataset.latexRaw = part.raw;
-    span.title = `${part.raw} — dois cliques para editar`;
-    try {
-      katex.render(displayMathSource(part.value), span, katexOptions(part.display));
-      improveMathDisplay(span);
-    } catch (error) {
+  function drawMath(part,target) {
+    const actual=rendering.render(part.value,target,katexOptions(part.display),renderPreferences.engine);
+    if(actual==='katex-mathml') improveMathDisplay(target);
+    return actual;
+  }
+  function paintFormula(span,part) {
+    span.classList.remove('la-error');
+    span.classList.toggle('la-display',part.display);
+    span.dataset.latexRaw=part.raw;
+    span.title=part.raw+(span.classList.contains('la-math-token')?' — dois cliques para editar':'');
+    try { drawMath(part,span); }
+    catch(error) {
       span.classList.add('la-error');
-      span.textContent = part.raw;
-      span.title = String(error?.message || error);
+      span.textContent=part.raw;
+      span.title=String(error?.message||error);
     }
     return span;
   }
-
+  function mathToken(part) {
+    const span=element('span','la-equation la-math-token');
+    span.contentEditable='false';
+    span.tabIndex=0;
+    return paintFormula(span,part);
+  }
+  function nestedMath(part,entry) {
+    const span=mathToken(part);
+    span.dataset.laMathStart=String(entry.start);
+    span.dataset.laMathEnd=String(entry.end);
+    return span;
+  }
   function markdownToken(part) {
-    const span=element('span','la-markdown-node la-markdown-token' + (part.block?' la-markdown-block':''));
+    const span=element('span','la-markdown-node la-markdown-token'+(part.block?' la-markdown-block':''));
     span.contentEditable='false';
     span.tabIndex=0;
     span.dataset.markdownRaw=part.raw;
-    span.title=`${part.raw} — dois cliques para editar Markdown`;
-    markdown.paint(span,part);
+    span.title=part.raw+' — dois cliques para editar Markdown';
+    markdown.paint(span,part,nestedMath);
     return span;
   }
-
-  function addMarkdownPreview(target,source) {
-    for (const part of markdown.parts(source)) {
-      if (part.kind==='text') target.appendChild(document.createTextNode(part.raw));
-      else {
-        const container=element('span','la-markdown-node' + (part.block?' la-markdown-block':''),undefined,target);
-        markdown.paint(container,part);
-      }
-    }
-  }
-
-  function renderPreview(target, source) {
+  function renderPreview(target,source) {
     target.replaceChildren();
-    if (!source) {
-      element('span', 'la-empty', 'Escreva uma expressão LaTeX para visualizar o resultado.', target);
+    if(!source) {
+      element('span','la-empty','Escreva uma expressão LaTeX para visualizar o resultado.',target);
       return false;
     }
-    const parts = mathSegments(source);
-    let hasMath = false;
-    for (const part of parts) {
-      if (part.kind === 'text') {
-        addMarkdownPreview(target,part.value);
-      } else {
-        hasMath = true;
-        const span = element('span', part.display ? 'la-equation la-display' : 'la-equation', undefined, target);
-        try {
-          katex.render(displayMathSource(part.value), span, katexOptions(part.display));
-      improveMathDisplay(span);
-          span.setAttribute('title', part.raw);
-        } catch (error) {
-          span.className = 'la-error';
-          span.textContent = part.raw;
-          span.title = String(error && error.message || error);
-        }
+    let hasMath=false;
+    const renderMath=part=>{hasMath=true;return paintFormula(element('span','la-equation'),part);};
+    for(const part of integratedSegments(source)) {
+      if(part.kind==='text') target.appendChild(document.createTextNode(part.raw));
+      else if(part.kind==='math') target.appendChild(renderMath(part));
+      else {
+        const container=element('span','la-markdown-node'+(part.block?' la-markdown-block':''),undefined,target);
+        if(part.block) container.style.display='block';
+        markdown.paint(container,part,renderMath);
       }
     }
     return hasMath;
+  }
+  function applyRenderPreferences(value) {
+    renderPreferences=rendering.normalize(value);
+    host.dataset.renderSpacing=renderPreferences.spacing;
+    host.dataset.renderHighlight=String(renderPreferences.highlight);
+    for(const node of shadow.querySelectorAll('.la-equation[data-latex-raw]')) {
+      if(activeFormulaEdit?.token===node) continue;
+      const part=aSingleMathPart(node.dataset.latexRaw||'');
+      if(part) paintFormula(node,part);
+    }
+    if(activeFormulaEdit?.mode==='detached') renderDetachedToken(activeFormulaEdit);
   }
 
   // Editing is kept in an isolated draft. This avoids changing a host editor's
@@ -1826,31 +1857,19 @@
       return;
     }
     delete peekBody.dataset.placeholder;
-    let offset = 0;
-    for (const part of mathSegments(previewDraftText)) {
-      if (part.kind === 'text') {
-        for (const mdpart of markdown.parts(part.value)) {
-          const from=offset;
-          const to=from+mdpart.raw.length;
-          // While typing inside Markdown syntax, keep the source directly
-          // editable. Once its closing marker is completed, render it.
-          const editing=keepMathSourceAt!==null &&
-            keepMathSourceAt>from && keepMathSourceAt<to;
-          if (mdpart.kind==='text' || editing)
-            peekBody.appendChild(document.createTextNode(mdpart.raw));
-          else peekBody.appendChild(markdownToken(mdpart));
-          offset=to;
-        }
+    let offset=0;
+    for(const part of integratedSegments(previewDraftText)) {
+      const to=offset+part.raw.length;
+      if(part.kind==='math') {
+        const innerStart=offset+part.openLength;
+        const innerEnd=to-part.closeLength;
+        const active=keepMathSourceAt!==null&&keepMathSourceAt>=innerStart&&keepMathSourceAt<=innerEnd;
+        peekBody.appendChild(active?document.createTextNode(part.raw):mathToken(part));
       } else {
-        // AMS environment markers vary in length; preserve source offsets.
-        const innerStart = offset + part.openLength;
-        const innerEnd = offset + part.raw.length - part.closeLength;
-        const active = keepMathSourceAt !== null &&
-          keepMathSourceAt >= innerStart && keepMathSourceAt <= innerEnd;
-        if (active) peekBody.appendChild(document.createTextNode(part.raw));
-        else peekBody.appendChild(mathToken(part));
-        offset += part.raw.length;
+        const editing=keepMathSourceAt!==null&&keepMathSourceAt>offset&&keepMathSourceAt<to;
+        peekBody.appendChild(part.kind==='text'||editing?document.createTextNode(part.raw):markdownToken(part));
       }
+      offset=to;
     }
     ensureTypingPositionAfterFormula();
   }
@@ -1866,6 +1885,7 @@
     // to its right at the start of the entire preview (especially when the
     // following item is a block formula). The anchor is not part of LaTeX.
     for (const token of peekBody.querySelectorAll('.la-math-token, .la-markdown-token')) {
+      if(token.parentNode!==peekBody) continue;
       const next = token.nextSibling;
       if (!next || next.nodeType !== Node.TEXT_NODE ||
           !(next.nodeValue || '').startsWith(caretAnchor)) {
@@ -1874,6 +1894,32 @@
     }
   }
 
+  function serializeMarkdownToken(token) {
+    const source=token.dataset.markdownRaw||'';
+    let result='', at=0;
+    const nested=[...token.querySelectorAll('[data-la-math-start][data-la-math-end]')].sort((a,b)=>Number(a.dataset.laMathStart)-Number(b.dataset.laMathStart));
+    for(const node of nested) {
+      const start=Number(node.dataset.laMathStart),end=Number(node.dataset.laMathEnd);
+      if(!Number.isInteger(start)||!Number.isInteger(end)||start<at||end<start||end>source.length) continue;
+      const raw=node.classList.contains('la-math-source')?node.value:node.dataset.latexRaw;
+      if(typeof raw!=='string') continue;
+      result+=source.slice(at,start)+raw;at=end;
+    }
+    return result+source.slice(at);
+  }
+  function copyNestedMathRange(from,to) {
+    if(from.dataset.laMathStart!==undefined) {
+      to.dataset.laMathStart=from.dataset.laMathStart;
+      to.dataset.laMathEnd=from.dataset.laMathEnd;
+    }
+  }
+  function tokenSourceOffset(token) {
+    const outer=token.closest('.la-markdown-token');
+    const anchor=outer||token;
+    const index=Array.prototype.indexOf.call(anchor.parentNode.childNodes,anchor);
+    const at=serializedOffsetForPoint(anchor.parentNode,index);
+    return at===null?null:at+(outer&&outer!==token?Number(token.dataset.laMathStart||0):0);
+  }
   function serializeChildren(root) {
     // Convert noneditable MathML tokens and editable inline formulas back to
     // their exact LaTeX source. Support browser-generated DIV/P/BR on Enter.
@@ -1886,7 +1932,7 @@
         if (child.classList.contains('la-math-token')) {
           s += child.dataset.latexRaw || '';
         } else if (child.classList.contains('la-markdown-token')) {
-          s += child.dataset.markdownRaw || '';
+          s += serializeMarkdownToken(child);
         } else if (child.classList.contains('la-markdown-source')) {
           s += child.value || '';
         } else if (child.classList.contains('la-math-source')) {
@@ -2008,8 +2054,7 @@
     // counting tokens. Otherwise a new shortcut after an existing formula
     // would trigger a needless rebuild on every keystroke inside the template.
     const renderedPositions = new Set(existingTokens.map(token => {
-      const index = Array.prototype.indexOf.call(token.parentNode.childNodes, token);
-      const start = serializedOffsetForPoint(token.parentNode, index);
+      const start = tokenSourceOffset(token);
       return `${start}:${token.dataset.latexRaw || ''}`;
     }));
     const caret = capturePreviewCaret();
@@ -2063,17 +2108,11 @@
       return `${serializedOffsetForPoint(token.parentNode,index)}:${token.dataset.markdownRaw}`;
     }));
     let position=0, change=false;
-    for (const mathpart of mathSegments(raw)) {
-      if (mathpart.kind==='math') {position+=mathpart.raw.length;continue;}
-      for (const part of markdown.parts(mathpart.value)) {
-        const end=position+part.raw.length;
-        // Never turn an unfinished heading/list/fence into an atomic block
-        // while the user is still typing its current line.
-        if (part.kind==='markdown' && caret>=end &&
-            (!part.block || /\n$/.test(part.raw)) &&
-            !rendered.has(`${position}:${part.raw}`)) change=true;
-        position=end;
-      }
+    for(const part of integratedSegments(raw)) {
+      const end=position+part.raw.length;
+      if(part.kind==='markdown'&&caret>=end&&(!part.block||/\n$/.test(part.raw))&&
+          !rendered.has(`${position}:${part.raw}`)) change=true;
+      position=end;
     }
     if (change) {
       if (raw!==previewDraftText) setDraft(raw);
@@ -2085,7 +2124,8 @@
   function beginMarkdownEdit(token) {
     if (!token?.isConnected || fullTextOpen) return;
     if (activeFormulaEdit) finishCurrentFormulaEdit();
-    const raw=token.dataset.markdownRaw || '';
+    if(!token.isConnected) return;
+    const raw=serializeMarkdownToken(token) || '';
     const start=serializedOffsetForPoint(token.parentNode,
       Array.prototype.indexOf.call(token.parentNode.childNodes,token));
     const multiline=/[\r\n]/.test(raw);
@@ -2631,9 +2671,9 @@
       // replaces the last successfully rendered formula with its source code.
       const scratch = element('span');
       try {
-        katex.render(displayMathSource(part.value), scratch, katexOptions(part.display));
-      improveMathDisplay(scratch);
+        drawMath(part,scratch);
         state.token.replaceChildren(...Array.from(scratch.childNodes));
+        state.token.dataset.renderEngine=scratch.dataset.renderEngine;
         state.lastGoodRaw = raw;
         state.token.classList.toggle('la-display', part.display);
       } catch (error) { errorText = error?.message || 'Expressão incompleta'; }
@@ -2655,6 +2695,14 @@
     if (!state || state.mode !== 'inline' || activeFormulaEdit !== state) return;
     const field = state.field;
     if (!field?.isConnected) { resetFormulaEditor(); return; }
+    if(field.dataset.laMathStart!==undefined) {
+      field.value=raw;
+      previewEditingFormula=false;
+      setDraft(serializeEditable());
+      renderEditableDraft();
+      if(autoApply&&applyMode==='replace'&&previewDirty) scheduleAutoApply();
+      return;
+    }
     field.replaceWith(document.createTextNode(raw));
     // setDraft must read the raw code before rebuilding the token tree.
     previewEditingFormula = false;
@@ -2689,6 +2737,7 @@
       multiline ? 'la-math-source la-math-source-multiline' : 'la-math-source');
     if (!multiline) field.type = 'text';
     field.value = raw;
+    copyNestedMathRange(token,field);
     sizeInlineMathField(field);
     field.title = multiline
       ? 'Enter: nova linha · Ctrl+Enter: renderizar · Esc: cancelar · Editar separado: janela de edição'
@@ -2760,6 +2809,7 @@
     const token = previous ? mathToken(previous) : element('span', 'la-equation la-math-token');
     if (!previous) token.textContent = '∑'; // Never display incomplete raw code in the main preview.
     token.dataset.latexRaw = raw;
+    copyNestedMathRange(field,token);
     token.tabIndex = 0;
     state.mode = 'detached'; // Set before field replacement fires blur events.
     state.field = null;
@@ -2804,8 +2854,10 @@
     if (!state || state.mode !== 'detached') return;
     state.token.dataset.latexRaw = formulaInput.value;
     renderDetachedToken(state);
+    const nested=state.token.dataset.laMathStart!==undefined;
     resetFormulaEditor();
     setDraft(serializeEditable());
+    if(nested) renderEditableDraft();
     if (autoApply && applyMode === 'replace' && previewDirty) scheduleAutoApply();
     updatePeekStatus('Fórmula concluída. Use Aplicar no campo se necessário.');
   }
@@ -3491,6 +3543,7 @@
   }, true);
   try {
     chrome.storage.onChanged.addListener((changes,area)=>{
+      if(area==='local'&&rendering.KEY in changes) applyRenderPreferences(changes[rendering.KEY].newValue);
       if (area==='local' && [globalVisibilityKey,domainVisibilityKey,globalMinimizedKey,domainMinimizedKey]
           .some(key=>key in changes)) void loadEnabled();
     });
@@ -4401,6 +4454,9 @@
 
   // Wait for body if extension content script ran before DOM body materialized.
   (document.body || document.documentElement).appendChild(host);
+  applyRenderPreferences(renderPreferences);
+  try { chrome.storage.local.get(rendering.KEY).then(values=>applyRenderPreferences(values[rendering.KEY])).catch(()=>{}); } catch {}
+  void rendering.ready.then(available=>{if(available&&renderPreferences.engine==='mathjax-svg')applyRenderPreferences(renderPreferences);});
   void loadLayout().then(loadEnabled);
 
   // Observe edits made by a framework as well as ordinary user input. A

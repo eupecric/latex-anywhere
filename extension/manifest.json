@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "LaTeX Anywhere — Editor & Preview",
   "short_name": "LaTeX Anywhere",
-  "description": "Editor de LaTeX e Markdown com barras de atalhos, símbolos, minimização e ocultação por aba, domínio ou global.",
-  "version": "1.10.5",
+  "description": "Editor e prévia local de LaTeX e Markdown com MathJax SVG e KaTeX.",
+  "version": "1.11.0",
   "icons": {
     "16": "icons/16.png",
     "48": "icons/48.png",
@@ -18,6 +18,12 @@
       ],
       "js": [
         "vendor/katex-local.js",
+        "vendor/katex-fonts-a.js",
+        "vendor/katex-fonts-b.js",
+        "vendor/katex-assets.js",
+        "vendor/mathjax-config.js",
+        "vendor/mathjax-svg-full.js",
+        "vendor/render-engines.js",
         "vendor/marked.js",
         "vendor/markdown-renderer.js",
         "vendor/latex-formatting.js",

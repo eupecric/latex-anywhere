@@ -3,12 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LaTeX Anywhere — Visibilidade e minimização</title>
+<title>LaTeX Anywhere — Configurações</title>
 <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-<header><div class="brand">∑ LaTeX Anywhere</div><small>Visibilidade e minimização</small></header>
+<header><div class="brand">∑ LaTeX Anywhere</div><small>Configurações</small></header>
 <main>
+  <h2>Renderização</h2>
+  <label class="render-setting"><b>Mecanismo matemático</b>
+    <select id="renderEngine"><option value="mathjax-svg">MathJax — SVG (padrão)</option><option value="katex-html">KaTeX — HTML + MathML</option><option value="katex-mathml">KaTeX — MathML (anterior)</option></select>
+  </label>
+  <label class="render-setting"><b>Espaçamento do documento</b>
+    <select id="renderSpacing"><option value="compact">Compacto</option><option value="document">Documento</option><option value="wide">Amplo</option></select>
+  </label>
+  <label class="setting"><span><b>Destacar áreas editáveis</b><small>Desativado: destaque apenas ao passar o mouse ou focar.</small></span><input type="checkbox" id="renderHighlight"></label>
+  <p class="hint">Preferências globais e locais ao navegador. Aplicadas às prévias abertas sem alterar o texto.</p>
   <h2>Ocultar</h2>
   <label class="setting"><span><b>Nesta aba</b><small>Apenas esta aba; mantém ao atualizar, até fechá-la.</small></span><input type="checkbox" id="tabHidden"></label>
   <label class="setting"><span><b>Neste domínio</b><small id="domainName">Identificando domínio…</small></span><input type="checkbox" id="domainHidden"></label>

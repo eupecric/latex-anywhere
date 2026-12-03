@@ -9,7 +9,7 @@ globalThis.MathJax = {
   options: { enableMenu: false },
   svg: { fontCache: 'none' },
   tex: {
-    packages: ['base','ams','newcommand','configmacros','boldsymbol','cancel','color','mathtools','textmacros','braket','cases','extpfeil','gensymb','mhchem','unicode','upgreek'],
+    packages: ['base','ams','newcommand','configmacros','boldsymbol','cancel','color','mathtools','textmacros','braket','cases','centernot','extpfeil','gensymb','mhchem','unicode','upgreek'],
     tags: 'none',
     maxBuffer: 16384,
     maxMacros: 500,
@@ -17,8 +17,7 @@ globalThis.MathJax = {
       sfrac: ['{}^{#1}\\! / \\! {}_{#2}',2],
       abs: ['\\left|#1\\right|',1],
       norm: ['\\left\\lVert#1\\right\\rVert',1],
-      degree: '{}^\\circ',
-      centernot: '\\not'
+      degree: '{}^\\circ'
     },
     formatError: (_jax,error) => { throw error; }
   }
