@@ -1,4 +1,4 @@
-/* LaTeX Anywhere v1.11.0 — scoped hide/minimize preferences. */
+/* LaTeX Anywhere v1.11.2 — scoped hide/minimize preferences. */
 'use strict';
 const GLOBAL_HIDDEN='latex-anywhere-visibility-v2:global-hidden';
 const DOMAIN_HIDDEN='latex-anywhere-visibility-v2:domain-hidden:';
@@ -98,5 +98,18 @@ for(const input of [engineInput,spacingInput,highlightInput]) input.addEventList
 chrome.storage.onChanged.addListener((changes,area)=>{
   if(area==='local'&&RENDER_KEY in changes)void refreshRendering();
 });
+const CARET_KEY='latex-anywhere-mirror-caret-v1';
+const caretInput=document.getElementById('mirrorCaret');
+async function refreshCaret(){
+  caretInput.checked=(await chrome.storage.local.get(CARET_KEY))[CARET_KEY]!==false;
+}
+caretInput.addEventListener('change',async()=>{
+  try{await chrome.storage.local.set({[CARET_KEY]:caretInput.checked});}
+  catch{status.textContent='Falha ao salvar cursor da prévia.';await refreshCaret();}
+});
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==='local'&&CARET_KEY in changes)void refreshCaret();
+});
+void refreshCaret().catch(()=>{});
 void refreshRendering().catch(()=>{});
 void init();

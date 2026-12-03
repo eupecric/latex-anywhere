@@ -2,7 +2,7 @@
 
 Extensão para Google Chrome (Manifest V3) que adiciona um editor e uma pré-visualização LaTeX a campos de texto em sites compatíveis, incluindo `textarea` e `contenteditable`.
 
-**Versão atual: 1.11.1.** Primeira versão no repositório: 1.10.0.
+**Versão atual: 1.11.2.** Primeira versão no repositório: 1.10.0.
 
 ## Instalação em modo desenvolvedor
 
@@ -15,6 +15,8 @@ Extensão para Google Chrome (Manifest V3) que adiciona um editor e uma pré-vis
 > Se a extensão já está instalada, mantenha a mesma pasta no Chrome para preservar o identificador e as preferências; atualize os arquivos e use **Recarregar** em `chrome://extensions`.
 
 ## Recursos
+
+- Cursor piscante espelhado na prévia enquanto o campo original está focado; acompanha digitação, cliques, setas e rolagem. A opção **Espelhar cursor na prévia** fica no popup, ativada por padrão.
 
 - Renderização matemática selecionável no popup: MathJax SVG (padrão), KaTeX HTML + MathML com fontes próprias e KaTeX MathML nativo.
 - Markdown integrado: fórmulas podem aparecer em listas, tabelas, títulos e ênfases sem fragmentar o documento; edição do LaTeX original preservada.
@@ -64,6 +66,10 @@ Documentação adicional: [visibilidade e minimização por escopo](docs/VISIBIL
 - `extension/` — código da extensão, ícones, manifesto e bibliotecas locais.
 - `docs/` — documentação da versão importada e capturas.
 - `tests/` — página local simples para experimentar a extensão.
+
+## Cursor espelhado na prévia
+
+O indicador acompanha a posição lógica do cursor do campo original em campos de texto e editores contenteditable compatíveis (incluindo parágrafos de editores como ProseMirror). Não move o foco nem a seleção, e não é parte do texto copiável ou aplicável. Ele fica oculto ao editar a prévia, selecionar texto no campo, abrir o editor principal, usar o modo Inserir ou existir um rascunho divergente. Quando o cursor está dentro de LaTeX renderizado, a fórmula correspondente fica contornada e o indicador marca uma de suas bordas: não há correspondência unívoca entre os caracteres dos comandos LaTeX e os glifos. A sintaxe Markdown invisível também usa a fronteira visual mais próxima. Se um editor rico não puder ser mapeado com segurança ao texto original, o indicador fica oculto. A prévia acompanha o cursor quando a posição muda, mas permite rolagem manual.
 
 ## Teclas dos atalhos LaTeX
 

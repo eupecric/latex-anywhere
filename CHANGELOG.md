@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.2
+
+- Mirror the original editor caret in the floating preview with an independent blinking overlay.
+- Map textarea/input offsets and compatible contenteditable paragraphs to rendered text and math token boundaries, including nested Markdown formulas.
+- Follow caret navigation and scrolling without stealing focus or changing source, selection or draft serialization.
+- Hide the mirror for selections, divergent drafts, incompatible rich-text mappings and preview editing; add a persistent, default-enabled popup toggle.
+- Throttle source refreshes so continuous typing cannot indefinitely postpone preview updates.
+
 ## 1.11.1
 
 - Assign keyboard combinations directly in the built-in and custom LaTeX snippet editor.

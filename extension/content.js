@@ -1,5 +1,5 @@
 /*
- * LaTeX Anywhere v1.11.1 — assign keyboard combinations to built-in and custom snippets.
+ * LaTeX Anywhere v1.11.2 — non-interactive mirrored caret in the floating preview.
  * Runs locally in Chrome's ISOLATED world; sends no data to any service.
  * By default, original field is only modified after Apply; live apply is opt-in.
  */
@@ -15,6 +15,12 @@
   const markdown = globalThis.LatexAnywhereMarkdown;
   const mdShortcuts = globalThis.LatexAnywhereMarkdownShortcuts;
   const rendering = globalThis.LatexAnywhereRender;
+  const caretMirror = globalThis.LatexAnywherePreviewCaret;
+  let mirrorEnabled = true;
+  let mirrorTimer = null;
+  let mirrorActiveFormula = null;
+  let mirrorLast = null;
+  let mirrorComposing = false;
   let renderPreferences = rendering.normalize();
   if (!katex || !formatter || !symbolCatalog || !markdown || !mdShortcuts || !document.documentElement) return;
 
@@ -558,6 +564,20 @@
     textarea.la-markdown-source { display:block; width:min(100%,70ch); min-width:200px;
       min-height:75px; resize:both; white-space:pre-wrap; overflow-wrap:anywhere; }
     .la-editable-preview:focus { outline: 2px solid #b4c8f8; outline-offset: -2px; }
+    /* The mirror is outside the contenteditable. It can neither enter the
+       serialized draft nor take focus, receive clicks or move the selection. */
+    .la-mirror-caret { position:absolute; z-index:2; width:2px; background:#2855cc;
+      pointer-events:none; user-select:none; border-radius:1px;
+      animation:la-mirror-blink 1.06s steps(1,end) infinite; }
+    .la-mirror-caret[data-phase="1"] { animation-name:la-mirror-blink-alt; }
+    @keyframes la-mirror-blink { 0%, 100% {opacity:1;} 50% {opacity:0;} }
+    @keyframes la-mirror-blink-alt { 0%, 100% {opacity:1;} 50% {opacity:0;} }
+    .la-math-token[data-la-mirror-active="1"] { outline:1px solid #91a9e4; outline-offset:2px; }
+    @media (prefers-reduced-motion:reduce) { .la-mirror-caret { animation:none !important; } }
+    @media (prefers-color-scheme:dark) {
+      .la-mirror-caret { background:#a6c2ff; }
+      .la-math-token[data-la-mirror-active="1"] { outline-color:#819dd5; }
+    }
     .la-editable-preview:empty::before { content:attr(data-placeholder); color:#8590a3; pointer-events:none; }
     .la-math-token { display:inline-block; vertical-align:baseline; border-radius:5px;
       padding:1px 3px; margin:0 1px; background:#f1f4ff; cursor:text;
@@ -1118,6 +1138,8 @@
   peekBody.setAttribute('aria-multiline', 'true');
   peekBody.setAttribute('aria-label', 'Pré-visualização editável. Dê dois cliques nas fórmulas para editar o LaTeX.');
   peekBody.setAttribute('spellcheck', 'true');
+  const mirrorCaret=element('div','la-mirror-caret la-hidden',undefined,peek);
+  mirrorCaret.setAttribute('aria-hidden','true');
   const peekTools = element('div', 'la-preview-tools', undefined, peek);
   const autoOption = element('label', 'la-auto-option', undefined, peekTools);
   const autoApplyCheckbox = element('input', 'la-auto-checkbox', undefined, autoOption);
@@ -1325,6 +1347,7 @@
   // Preview zoom affects only CSS presentation. It never modifies source LaTeX,
   // caret offsets, host fields or the dimensions stored for either window.
   function applyVisualZoom() {
+    scheduleMirrorCaret();
     peekBody.style.fontSize = `${14*previewZoom/100}px`;
     fullPreview.style.fontSize = `${14*modalZoom/100}px`;
     peekZoomControls.value.textContent=`${previewZoom}%`;
@@ -1863,6 +1886,7 @@
       if(part) paintFormula(node,part);
     }
     if(activeFormulaEdit?.mode==='detached') renderDetachedToken(activeFormulaEdit);
+    scheduleMirrorCaret();
   }
 
   // Editing is kept in an isolated draft. This avoids changing a host editor's
@@ -2052,6 +2076,74 @@
     return range;
   }
 
+  function hideMirrorCaret(reset=false) {
+    mirrorCaret.classList.add('la-hidden');
+    if(mirrorActiveFormula)mirrorActiveFormula.removeAttribute('data-la-mirror-active');
+    mirrorActiveFormula=null;
+    if(reset)mirrorLast=null;
+  }
+  function scheduleMirrorCaret() {
+    if(!caretMirror||mirrorTimer!==null)return;
+    // Coalesce selection, input, scroll and layout notifications without
+    // waiting for typing to stop or starting an idle polling loop.
+    mirrorTimer=setTimeout(()=>{mirrorTimer=null;refreshMirrorCaret();},16);
+  }
+  function refreshMirrorCaret() {
+    const target=currentTarget;
+    if(!mirrorEnabled||!extensionEnabled||modalOpen||mirrorComposing||previewDirty||previewConflict||
+       previewEditingFormula||applyMode!=='replace'||!target?.isConnected||
+       target!==previewSourceTarget||peek.classList.contains('la-hidden')||
+       document.visibilityState==='hidden'||!document.hasFocus()||
+       !(document.activeElement===target||target.contains(document.activeElement))) {
+      hideMirrorCaret(true);return;
+    }
+    const source=getText(target);
+    if(source!==previewDraftText) {hideMirrorCaret();return;}
+    const offset=caretMirror.hostOffset(target,source,document.getSelection());
+    if(offset===null){hideMirrorCaret(true);return;}
+    const point=caretMirror.locate(peekBody,source,offset);
+    if(!point){hideMirrorCaret(true);return;}
+    const moved=!mirrorLast||mirrorLast.target!==target||mirrorLast.source!==source||mirrorLast.offset!==offset;
+    let caret=caretMirror.geometry(point,peekBody);
+    if(!caret||!Number.isFinite(caret.left)||!Number.isFinite(caret.top)||!(caret.height>0)) {
+      hideMirrorCaret();return;
+    }
+    const view=()=>{const b=peekBody.getBoundingClientRect();return {
+      left:b.left+peekBody.clientLeft,top:b.top+peekBody.clientTop,
+      right:b.left+peekBody.clientLeft+peekBody.clientWidth,
+      bottom:b.top+peekBody.clientTop+peekBody.clientHeight
+    };};
+    let bounds=view();
+    if(moved) {
+      // Follow the host caret only when its logical position changes. Manual
+      // scrolling of the preview remains possible until the next host move.
+      if(caret.top<bounds.top+4)peekBody.scrollTop+=caret.top-bounds.top-4;
+      else if(caret.top+caret.height>bounds.bottom-4)peekBody.scrollTop+=caret.top+caret.height-bounds.bottom+4;
+      if(caret.left<bounds.left+2)peekBody.scrollLeft+=caret.left-bounds.left-2;
+      else if(caret.left>bounds.right-2)peekBody.scrollLeft+=caret.left-bounds.right+2;
+      caret=caretMirror.geometry(point,peekBody);
+      bounds=view();
+      mirrorCaret.dataset.phase=mirrorCaret.dataset.phase==='1'?'0':'1';
+    }
+    mirrorLast={target,source,offset};
+    if(!caret||caret.left<bounds.left-1||caret.left>bounds.right||caret.top+caret.height<=bounds.top||caret.top>=bounds.bottom) {
+      hideMirrorCaret();return;
+    }
+    if(mirrorActiveFormula!== (point.active?point.node:null)) {
+      if(mirrorActiveFormula)mirrorActiveFormula.removeAttribute('data-la-mirror-active');
+      mirrorActiveFormula=point.active?point.node:null;
+      if(mirrorActiveFormula)mirrorActiveFormula.setAttribute('data-la-mirror-active','1');
+    }
+    const parent=peek.getBoundingClientRect();
+    const top=Math.max(caret.top,bounds.top);
+    const bottom=Math.min(caret.top+caret.height,bounds.bottom);
+    mirrorCaret.style.left=Math.max(0,Math.min(caret.left,bounds.right-2)-parent.left-peek.clientLeft)+'px';
+    mirrorCaret.style.top=(top-parent.top-peek.clientTop)+'px';
+    mirrorCaret.style.height=Math.max(1,bottom-top)+'px';
+    mirrorCaret.dataset.sourceOffset=String(offset);
+    mirrorCaret.dataset.kind=point.approximate?'approximate':point.kind;
+    mirrorCaret.classList.remove('la-hidden');
+  }
   function restorePreviewCaret(offset) {
     if (offset === null) return;
     const selection = previewSelection();
@@ -2656,6 +2748,7 @@
     if (applyMode === 'replace' && autoApply && previewDirty && !previewEditingFormula && !autoApplyPaused) scheduleAutoApply();
     else if (!previewDirty) clearTimeout(autoApplyTimer);
     updatePeekStatus();
+    scheduleMirrorCaret();
   }
 
   function connectDraft(target, text) {
@@ -3413,6 +3506,7 @@
     }
   }
   function placeUI() {
+    scheduleMirrorCaret();
     if (modalOpen) return;
     if (toolbarMinimized) placeMinimizedToolbar();
     if (!currentTarget || !currentTarget.isConnected) {
@@ -3479,11 +3573,13 @@
   }
 
   function updatePeekButton() {
+    scheduleMirrorCaret();
     const visible = !peek.classList.contains('la-hidden');
     previewTrigger.setAttribute('aria-pressed', String(visible));
     previewTrigger.title = visible ? 'Ocultar pré-visualização' : 'Abrir pré-visualização';
   }
   function refreshFloating() {
+    scheduleMirrorCaret();
     if (!extensionEnabled || modalOpen) return;
     if (!currentTarget || !isEligible(currentTarget)) {
       toolbar.classList.toggle('la-hidden', !toolbarMinimized && !showFullToolbarWithoutTarget);
@@ -3515,8 +3611,10 @@
   }
 
   function scheduleRefresh() {
-    clearTimeout(updateTimer);
-    updateTimer = setTimeout(refreshFloating, 95);
+    // A continuous stream of keystrokes must not postpone preview updates
+    // indefinitely. Keep a single pending refresh rather than debouncing it.
+    if(updateTimer!==null)return;
+    updateTimer=setTimeout(()=>{updateTimer=null;refreshFloating();},60);
   }
 
   // Hide wins over minimize. Tab scope is stored by the service worker in
@@ -3536,7 +3634,8 @@
     host.style.display = extensionEnabled ? '' : 'none';
     if (!extensionEnabled) {
       closeScopeMenus();
-      clearTimeout(updateTimer);
+      clearTimeout(updateTimer);updateTimer=null;
+      hideMirrorCaret(true);
       clearTimeout(autoApplyTimer);
     } else if (changed && !modalOpen) {
       const focused = findEditor(document.activeElement);
@@ -3664,6 +3763,10 @@
   try {
     chrome.storage.onChanged.addListener((changes,area)=>{
       if(area==='local'&&rendering.KEY in changes) applyRenderPreferences(changes[rendering.KEY].newValue);
+      if(area==='local'&&caretMirror?.KEY in changes) {
+        mirrorEnabled=changes[caretMirror.KEY].newValue!==false;
+        if(!mirrorEnabled)hideMirrorCaret(true);else scheduleMirrorCaret();
+      }
       if (area==='local' && [globalVisibilityKey,domainVisibilityKey,globalMinimizedKey,domainMinimizedKey]
           .some(key=>key in changes)) void loadEnabled();
     });
@@ -4266,6 +4369,7 @@
 
 
   function openModal() {
+    hideMirrorCaret(true);
     closeMathDecision();
     if (activeFormulaEdit) finishCurrentFormulaEdit();
     closeShortcutEditor();
@@ -4520,6 +4624,7 @@
   }
 
   document.addEventListener('focusin', (e) => {
+    scheduleMirrorCaret();
     if (applyingToHost) return;
     if (!extensionEnabled) {
       const candidate = findEditor(e.target);
@@ -4554,9 +4659,12 @@
   }, true);
   document.addEventListener('input', (e) => {
     if (applyingToHost || !extensionEnabled || modalOpen || !currentTarget) return;
-    if (e.target === currentTarget || currentTarget.contains(e.target)) scheduleRefresh();
+    if (e.target === currentTarget || currentTarget.contains(e.target)) {
+      scheduleMirrorCaret();scheduleRefresh();
+    }
   }, true);
   document.addEventListener('selectionchange', () => {
+    scheduleMirrorCaret();
     if (!applyingToHost && extensionEnabled && !modalOpen && currentTarget) {
       if (document.activeElement === currentTarget || currentTarget.contains(document.activeElement)) {
         captureHostSelection(currentTarget);
@@ -4570,6 +4678,28 @@
       e.preventDefault(); openModal();
     }
   }, true);
+  // Input/textarea selectionchange support differs from contenteditable.
+  // Cover keyboard navigation, pointer placement, selection and IME events.
+  for(const type of ['select','keyup','pointerup','focusout']) {
+    document.addEventListener(type,scheduleMirrorCaret,true);
+  }
+  document.addEventListener('compositionstart',event=>{
+    if(currentTarget?.contains(event.target)||event.target===currentTarget) {
+      mirrorComposing=true;hideMirrorCaret(true);
+    }
+  },true);
+  document.addEventListener('compositionend',()=>{
+    mirrorComposing=false;scheduleMirrorCaret();scheduleRefresh();
+  },true);
+  document.addEventListener('focusout',event=>{
+    if(event.target===currentTarget||currentTarget?.contains(event.target))mirrorComposing=false;
+  },true);
+  window.addEventListener('blur',()=>hideMirrorCaret(true));
+  window.addEventListener('focus',scheduleMirrorCaret);
+  document.addEventListener('visibilitychange',scheduleMirrorCaret);
+  peekBody.addEventListener('scroll',scheduleMirrorCaret,{passive:true});
+  if(typeof ResizeObserver==='function')new ResizeObserver(scheduleMirrorCaret).observe(peekBody);
+  document.fonts?.addEventListener?.('loadingdone',scheduleMirrorCaret);
   document.addEventListener('scroll', placeUI, true);
   window.addEventListener('resize', () => { placeUI(); if (activeFormulaEdit?.mode === 'detached') placeFormulaWindow(); if (fullTextOpen) placeFullTextWindow(); if (shortcutWindowOpen) placeShortcutWindow(); }, {passive:true});
 
@@ -4577,6 +4707,11 @@
   (document.body || document.documentElement).appendChild(host);
   applyRenderPreferences(renderPreferences);
   try { chrome.storage.local.get(rendering.KEY).then(values=>applyRenderPreferences(values[rendering.KEY])).catch(()=>{}); } catch {}
+  if(caretMirror) {
+    try{chrome.storage.local.get(caretMirror.KEY).then(values=>{
+      mirrorEnabled=values[caretMirror.KEY]!==false;scheduleMirrorCaret();
+    }).catch(()=>{});}catch{}
+  }
   void rendering.ready.then(available=>{if(available&&renderPreferences.engine==='mathjax-svg')applyRenderPreferences(renderPreferences);});
   void loadLayout().then(loadEnabled);
 

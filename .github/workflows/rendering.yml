@@ -25,6 +25,7 @@ jobs:
           node tests/math-shortcut-caret.test.js
           node tests/integrated-rendering.test.js
           node tests/snippet-keybindings.test.js
+          node tests/preview-caret.test.js
       - name: Test actual local renderers in Chrome
         run: |
           google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --allow-file-access-from-files --virtual-time-budget=15000 --dump-dom "file://$PWD/tests/rendering-browser.html" > /tmp/rendering.html
@@ -36,3 +37,9 @@ jobs:
           google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --allow-file-access-from-files --virtual-time-budget=15000 --dump-dom "file://$PWD/tests/snippet-keyboard-browser.html" > /tmp/snippet-keyboard.html
           cat /tmp/snippet-keyboard.html
           grep -q 'data-status="pass"' /tmp/snippet-keyboard.html
+
+      - name: Test mirrored caret in Chrome
+        run: |
+          google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --allow-file-access-from-files --window-size=1400,1000 --virtual-time-budget=15000 --dump-dom "file://$PWD/tests/mirror-caret-browser.html" > /tmp/mirror-caret.html
+          cat /tmp/mirror-caret.html
+          grep -q 'data-status="pass"' /tmp/mirror-caret.html
