@@ -52,13 +52,28 @@
   press(site,'Digit6');await delay(100);check(host.style.display==='none','disabling domain leaves global hiding active');
   press(site,'Digit7');await delay(150);check(host.style.display!=='none','global hide key reactivates');
   press(site,'Digit8');await delay(100);check(toolbar.classList.contains('la-mini-mode')&&testTabScope().minimized,'tab minimize key');
+  const other=document.getElementById('other');
+  const full=root.querySelector('.la-fulltextwindow');
+  check(!shown(peek)&&!shown(modal)&&(!full||!shown(full)),'minimize immediately retracts sticky preview');
+  other.focus();other.value='new \\(y^2\\)';other.dispatchEvent(new Event('input',{bubbles:true}));await delay(150);
+  check(!shown(peek)&&!shown(modal),'focus and typing math in another field do not open editors');
+  site.focus();site.dispatchEvent(new Event('input',{bubbles:true}));await delay(120);
+  check(!shown(peek)&&!shown(modal),'returning to the original field does not reopen preview');
+  press(site,'Digit2');await delay(120);check(shown(peek),'explicit preview shortcut remains available in compact mode');
+  other.focus();await delay(120);check(!shown(peek),'changing field retracts explicitly opened compact preview');
+  site.focus();await delay(80);
+  press(site,'Digit1');await delay(100);check(shown(modal),'explicit editor shortcut remains available in compact mode');
+  press(root.activeElement,'Digit1');await delay(150);check(!shown(modal)&&!shown(peek),'closing explicit editor does not reopen compact preview');
   press(site,'Digit4');check(shown(minMenu),'menu opens from compact toolbar');
   press(root.activeElement,'Escape',{});check(!shown(minMenu),'compact menu closes');
   press(site,'KeyY');check(toolbar.style.top==='12px'&&toolbar.style.left==='12px','compact corner key');
   press(site,'Digit9');await delay(100);
   press(site,'Digit0');await delay(100);check(testLocalValues['latex-anywhere-minimize-v1:global']===true,'global minimization independently set');
   press(site,'Digit8');await delay(100);check(toolbar.classList.contains('la-mini-mode')&&!testTabScope().minimized,'disabling tab leaves other minimization active');
+  other.focus();await delay(120);check(!shown(peek)&&!shown(modal),'domain and global scopes also suppress automatic opening');
+  site.focus();await delay(80);
   press(site,'KeyK');await delay(200);check(!toolbar.classList.contains('la-mini-mode')&&!testTabScope().minimized&&testLocalValues['latex-anywhere-minimize-v1:global']===false,'maximize clears minimizing scopes');
+  check(shown(peek),'maximize restores normal sticky preview preference');
   check(site.value==='start \\(x\\)','original text untouched');
   document.body.dataset.status='pass';report.textContent+='\nALL TOOLBAR KEYBOARD CHECKS PASSED';
  }catch(e){document.body.dataset.status='fail';report.textContent+='\nFAIL: '+String(e.stack||e);}

@@ -2,7 +2,7 @@
 
 Extensão para Google Chrome (Manifest V3) que adiciona um editor e uma pré-visualização LaTeX a campos de texto em sites compatíveis, incluindo `textarea` e `contenteditable`.
 
-**Versão atual: 1.11.3.** Primeira versão no repositório: 1.10.0.
+**Versão atual: 1.11.4.** Primeira versão no repositório: 1.10.0.
 
 ## Instalação em modo desenvolvedor
 
@@ -70,6 +70,10 @@ Documentação adicional: [visibilidade e minimização por escopo](docs/VISIBIL
 ## Cursor espelhado na prévia
 
 O indicador acompanha a posição lógica do cursor do campo original em campos de texto e editores contenteditable compatíveis (incluindo parágrafos de editores como ProseMirror). Não move o foco nem a seleção, e não é parte do texto copiável ou aplicável. Ele fica oculto ao editar a prévia, selecionar texto no campo, abrir o editor principal, usar o modo Inserir ou existir um rascunho divergente. Quando o cursor está dentro de LaTeX renderizado, a fórmula correspondente fica contornada e o indicador marca uma de suas bordas: não há correspondência unívoca entre os caracteres dos comandos LaTeX e os glifos. A sintaxe Markdown invisível também usa a fronteira visual mais próxima. Se um editor rico não puder ser mapeado com segurança ao texto original, o indicador fica oculto. A prévia acompanha o cursor quando a posição muda, mas permite rolagem manual.
+
+## Modo minimizado
+
+A barra compacta não abre a prévia ou o editor automaticamente ao focar, clicar ou digitar em um campo, mesmo se houver LaTeX ou Markdown ou se a prévia estiver configurada como sempre aberta no modo normal. Minimizar recolhe a prévia e a edição separada, preservando o rascunho. Os atalhos explícitos de Editor e Prévia continuam disponíveis; uma prévia aberta deliberadamente no modo compacto é temporária e recolhe ao mudar de campo. Maximizar retoma a preferência normal de prévia. A aplicação automática fica suspensa enquanto a prévia compacta estiver recolhida.
 
 ## Teclas da barra principal
 

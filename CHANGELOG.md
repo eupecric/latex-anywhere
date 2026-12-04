@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.4
+
+- Suppress automatic preview and related editor windows while the toolbar is minimized, including sticky preview mode and host focus changes.
+- Keep explicit editor/preview shortcuts available; compact preview requests are temporary and do not change normal-mode preferences.
+- Preserve pending drafts and pause automatic apply while the compact preview is closed.
+- Add browser regression checks for each minimizing scope, source focus, typing and explicit opening.
+
 ## 1.11.3
 
 - Configure keyboard actions for all main toolbar buttons and compact toolbar corners, using the general key manager or right-click assignment.

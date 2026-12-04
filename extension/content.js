@@ -1,5 +1,5 @@
 /*
- * LaTeX Anywhere v1.11.3 — configurable keyboard controls for toolbar and scoped visibility.
+ * LaTeX Anywhere v1.11.4 — suppress automatic preview while the toolbar is minimized.
  * Runs locally in Chrome's ISOLATED world; sends no data to any service.
  * By default, original field is only modified after Apply; live apply is opt-in.
  */
@@ -31,6 +31,8 @@
   let updateTimer = null;
   let storedLayout = { toolbar: null, preview: null, previewSize: null, formula: null, formulaSize: null, fullText: null, fullTextSize: null, shortcutsWindow: null, shortcutsSize: null, shortcuts: null, keyboardBindings: [], previewZoom: 100, modalZoom: 100, previewMode: 'auto', autoApply: false, applyMode: 'replace', toolbarMinimized: false, minimizedCorner: 'bottom-right' };
   let toolbarMinimized = false;
+  // A deliberate preview request in compact mode is temporary, never sticky.
+  let minimizedPreviewRequested = false;
   let legacyMinimized = false;
   let tabHidden = false;
   let tabMinimized = false;
@@ -257,6 +259,10 @@
     } catch { /* Storage may be unavailable on restricted pages. */ }
   }
   function setPreviewVisibility(mode) {
+    if(toolbarMinimized) {
+      minimizedPreviewRequested=mode==='open';
+      return; // Do not overwrite the normal-mode preference.
+    }
     previewVisibility = mode;
     storedLayout.previewMode = mode === 'open' ? 'open' : 'auto';
     saveLayout();
@@ -3244,12 +3250,14 @@
   // This is deliberately not a bidirectional race: external changes stop the live writer.
   function scheduleAutoApply() {
     clearTimeout(autoApplyTimer);
+    if(toolbarMinimized&&!minimizedPreviewRequested)return;
     if (applyMode !== 'replace' || !autoApply || autoApplyPaused || previewEditingFormula || !previewDirty) return;
     autoApplyTimer = setTimeout(() => flushAutoApply(), 280);
   }
 
   function flushAutoApply() {
     clearTimeout(autoApplyTimer);
+    if(toolbarMinimized&&!minimizedPreviewRequested)return;
     if (applyMode !== 'replace' || !autoApply || autoApplyPaused || previewEditingFormula || !previewDirty) return;
     // Never call focus() on a ProseMirror editor while an Enter key from
     // the preview is still held down. A host could interpret it as Submit.
@@ -3542,6 +3550,8 @@
   }
   function setToolbarMinimized(minimized, focusControl=false) {
     toolbarMinimized = Boolean(minimized);
+    minimizedPreviewRequested=false;
+    if(toolbarMinimized) suppressMinimizedPreview();
     // An explicit Maximize must reveal the full bar even before any field has focus.
     showFullToolbarWithoutTarget = !toolbarMinimized && (!currentTarget || !isEligible(currentTarget));
     // Do not let a per-tab minimization leak into the per-origin layout.
@@ -3553,6 +3563,7 @@
       placeUI();
       // Explicitly focus the destination control to preserve keyboard access.
       if (focusControl) (toolbarMinimized ? maximizeTrigger : minimizeTrigger).focus({preventScroll:true});
+      scheduleRefresh();
     }
   }
   function placeUI() {
@@ -3628,16 +3639,39 @@
     previewTrigger.setAttribute('aria-pressed', String(visible));
     updateToolbarKeyHints();
   }
+  function suppressMinimizedPreview() {
+    // Finish formula editing into the draft, never into the host field.
+    if(activeFormulaEdit)finishCurrentFormulaEdit();
+    peek.classList.add('la-hidden');
+    fullTextWindow.classList.add('la-hidden');
+    formulaWindow.classList.add('la-hidden');
+    hideMirrorCaret(true);
+    clearTimeout(autoApplyTimer);
+    if(!modalOpen) {
+      closeSymbols();
+      closeMathDecision();
+    }
+    updatePeekButton();
+  }
   function refreshFloating() {
     scheduleMirrorCaret();
     if (!extensionEnabled || modalOpen) return;
+    if(toolbarMinimized&&!minimizedPreviewRequested) {
+      // Do not run auto-detection, reconnect drafts or show any editor
+      // simply because the host focused, typed into or recreated a field.
+      toolbar.classList.remove('la-hidden');
+      suppressMinimizedPreview();
+      placeMinimizedToolbar();
+      return;
+    }
     if (!currentTarget || !isEligible(currentTarget)) {
       toolbar.classList.toggle('la-hidden', !toolbarMinimized && !showFullToolbarWithoutTarget);
       if (toolbarMinimized) placeMinimizedToolbar();
       else if (showFullToolbarWithoutTarget) placeUI();
       // Manual opening does not depend on the input having focus or containing math.
-      peek.classList.toggle('la-hidden', previewVisibility !== 'open');
-      fullTextWindow.classList.toggle('la-hidden', previewVisibility !== 'open' || !fullTextOpen);
+      const show=toolbarMinimized?minimizedPreviewRequested:previewVisibility==='open';
+      peek.classList.toggle('la-hidden', !show);
+      fullTextWindow.classList.toggle('la-hidden', !show || !fullTextOpen);
       updatePeekButton();
       return;
     }
@@ -3652,8 +3686,8 @@
     const hasRenderableSyntax = (canContainMath && mathSegments(value).some(p => p.kind === 'math')) ||
       (/[#*_`~>\[\]|-]/.test(value) && mathSegments(value).some(p =>
         p.kind === 'text' && markdown.parts(p.value).some(md => md.kind === 'markdown')));
-    const show = previewVisibility === 'open' ||
-      (previewVisibility === 'auto' && hasRenderableSyntax);
+    const show = toolbarMinimized ? minimizedPreviewRequested : (previewVisibility === 'open' ||
+      (previewVisibility === 'auto' && hasRenderableSyntax));
     peek.classList.toggle('la-hidden', !show);
     fullTextWindow.classList.toggle('la-hidden', !show || !fullTextOpen);
     placeUI();
@@ -4543,7 +4577,7 @@
     modalOpen = false;
     const prev = modalTarget;
     modalTarget = null;
-    if (fullTextOpen) {
+    if (fullTextOpen && (!toolbarMinimized||minimizedPreviewRequested)) {
       fullTextWindow.classList.remove('la-hidden');
       fullTextInput.focus({preventScroll:true});
     } else if (restoreFocus && prev && prev.isConnected) prev.focus();
@@ -4791,6 +4825,10 @@
       // auto-open for this field, but detection resumes when switching fields.
       if (candidate !== currentTarget && previewVisibility === 'hidden') previewVisibility = 'auto';
       if (candidate !== currentTarget) {
+        if(toolbarMinimized) {
+          minimizedPreviewRequested=false;
+          suppressMinimizedPreview();
+        }
         if (isRecreatedLogicalEditor(currentTarget, candidate)) rebindRecreatedEditor(currentTarget, candidate);
         capturedCursor = null;
       }
@@ -4806,7 +4844,10 @@
       // toolbar, a page button, or an extension pane must not erase the target.
       // The source is replaced only by explicitly focusing another text field.
       if (!toolbarMinimized && !showFullToolbarWithoutTarget) toolbar.classList.add('la-hidden');
-      if (previewVisibility !== 'open') peek.classList.add('la-hidden');
+      if(toolbarMinimized) {
+        minimizedPreviewRequested=false;
+        suppressMinimizedPreview();
+      } else if (previewVisibility !== 'open') peek.classList.add('la-hidden');
       updatePeekButton();
     }
   }, true);
@@ -4893,9 +4934,16 @@
         // Keep the old source reference for error/conflict reporting, but don't
         // write to an unrelated editor or silently discard a pending draft.
         if (!toolbarMinimized) toolbar.classList.add('la-hidden');
-        if (previewVisibility !== 'open') peek.classList.add('la-hidden');
+        if(toolbarMinimized) {
+          minimizedPreviewRequested=false;
+          suppressMinimizedPreview();
+        } else if (previewVisibility !== 'open') peek.classList.add('la-hidden');
         updatePeekStatus('Campo original removido. Volte a focar o campo para reconectar.');
         return;
+      }
+      if(toolbarMinimized) {
+        minimizedPreviewRequested=false;
+        suppressMinimizedPreview();
       }
       rebindRecreatedEditor(currentTarget, replacement);
       currentTarget = replacement;
